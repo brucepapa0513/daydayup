@@ -1,5 +1,9 @@
 "use strict";
 
+function parseDateMs(time) {
+  return Date.UTC(Number(time.slice(0, 4)), Number(time.slice(5, 7)) - 1, Number(time.slice(8, 10)));
+}
+
 function yearsBefore(time, years) {
   const year = Number(time.slice(0, 4)) - years;
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
@@ -27,10 +31,12 @@ function rollingRange(curve, windows, end, prefs) {
 
 function rollingWindows(curve, years = 5) {
   const rows = [];
+  const ts = new Float64Array(curve.length);
   let start = -1;
   const invalid = {net: -1, benchmark: -1};
   for (let end = 0; end < curve.length; end++) {
     const point = curve[end];
+    ts[end] = parseDateMs(point.time);
     const cutoff = yearsBefore(point.time, years);
     while (start < end && curve[start + 1].time <= cutoff) start++;
     for (const key of ["net", "benchmark"]) {
@@ -38,7 +44,7 @@ function rollingWindows(curve, years = 5) {
     }
     if (start < 0) continue;
     const base = curve[start];
-    const days = (Date.parse(point.time) - Date.parse(base.time)) / 86400000;
+    const days = (ts[end] - ts[start]) / 86400000;
     function annual(key) {
       if (invalid[key] >= start) return null;
       const result = (point[key] / base[key]) ** (365.25 / days) - 1;
@@ -89,6 +95,8 @@ function createRollingPanel(chartOptions, selectWindow, exitReview) {
     }
   } catch {}
   let report, rows, stats, end, chart, lines, median, mode, period;
+  let rowByTime = new Map();
+  let dirty = false;
 
   function jump(row) {
     $("rollingReview").hidden = false;
@@ -145,10 +153,10 @@ function createRollingPanel(chartOptions, selectWindow, exitReview) {
       });
     }
     chart.subscribeCrosshairMove(event => {
-      if (stats) legend(rows.find(row => row.time === event.time) || stats.current);
+      if (stats) legend(rowByTime.get(event.time) || stats.current);
     });
     chart.subscribeClick(event => {
-      const row = rows.find(item => item.time === event.time);
+      const row = rowByTime.get(event.time);
       if (row && row[mode] != null) jump(row);
     });
   }
@@ -174,6 +182,7 @@ function createRollingPanel(chartOptions, selectWindow, exitReview) {
   }
 
   function render() {
+    rowByTime = new Map(rows.map(row => [row.time, row]));
     const hasBench = rows.some(row => row.benchmark != null);
     mode = hasBench ? prefs.mode : "net";
     for (const btn of $("rollingModes").children) {
@@ -263,7 +272,17 @@ function createRollingPanel(chartOptions, selectWindow, exitReview) {
     if (event.target.dataset.mode) change({mode:event.target.dataset.mode});
   };
   $("rollingExit").onclick = exitReview;
-  panel.ontoggle = () => { if (panel.open) plot(); };
+  panel.ontoggle = () => {
+    if (!panel.open) return;
+    if (dirty) {
+      dirty = false;
+      refresh();
+      dates.hidden = prefs.range !== "custom";
+      if (!dates.hidden) showDates();
+    } else {
+      plot();
+    }
+  };
   return {
     update(next, index) {
       $("rollingReview").hidden = true;
@@ -272,6 +291,12 @@ function createRollingPanel(chartOptions, selectWindow, exitReview) {
       if (changed) cache.clear();
       report = next;
       end = index;
+      if (!panel.open) {
+        dirty = true;
+        if (changed) dates.hidden = prefs.range !== "custom";
+        return;
+      }
+      dirty = false;
       refresh();
       if (changed) {
         dates.hidden = prefs.range !== "custom";

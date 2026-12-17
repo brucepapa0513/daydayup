@@ -53,6 +53,8 @@ def summarize(report, stamp):
     item["signature"] = stamp
     item["symbols"] = item["symbols"] or []
     item["max_gross_leverage"] = report.get("config", {}).get("max_gross_leverage")
+    dca = bool((report.get("dca") or {}).get("enabled"))
+    item["dca"] = dca
     metrics = item["metrics"] = {}
     for key in ("all", "is", "oos"):
         scope = report["metrics"].get(key)
@@ -71,5 +73,11 @@ def summarize(report, stamp):
     item["start"], item["end"] = full["start"], full["end"]
     days = (date.fromisoformat(full["end"]) - date.fromisoformat(full["start"])).days
     item["years"] = round(days / 365.2425, 3)
-    item["trailing"] = {str(y): trailing_returns(report.get("equity_curve"), y) for y in (5, 10)}
+    if dca:
+        # The DCA equity curve is "market value / cumulative contributions",
+        # not a unit NAV.  A ratio of two points is not a trailing return, so
+        # leave these summary columns empty rather than show a wrong number.
+        item["trailing"] = {str(y): None for y in (5, 10)}
+    else:
+        item["trailing"] = {str(y): trailing_returns(report.get("equity_curve"), y) for y in (5, 10)}
     return item

@@ -1,5 +1,10 @@
+import gzip
+import io
 import json
+import shutil
+import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -51,3 +56,129 @@ class ViewerIndexTests(unittest.TestCase):
         self.assertIsNone(trailing_returns(curve[2:], 5))
         curve[2]["net"] = None
         self.assertIsNone(trailing_returns(curve, 5))
+
+    def test_dca_metadata_clears_trailing(self):
+        data = {
+            "name": "DCA Demo",
+            "symbols": ["US:BRK.B"],
+            "dca": {"enabled": True},
+            "equity_curve": [
+                {"time": "2014-01-02", "net": 1.0},
+                {"time": "2024-01-02", "net": 2.5},
+            ],
+            "metrics": {
+                "all": {
+                    "start": "2014-01-02",
+                    "end": "2024-01-02",
+                    "net": {"total_return": 1.5, "cagr": 0.1, "max_drawdown": -0.2},
+                    "benchmark": {"max_drawdown": -0.3},
+                }
+            },
+        }
+        item = summarize(data, [2, 1, 100])
+        self.assertTrue(item["dca"])
+        self.assertEqual(item["trailing"], {"5": None, "10": None})
+
+    def test_server_gzip_and_etag(self):
+        class _FakeSocket:
+            def __init__(self, raw_request: bytes):
+                self._rfile = io.BytesIO(raw_request)
+                self._wfile = io.BytesIO()
+
+            def makefile(self, mode, *args, **kwargs):
+                return self._rfile if "r" in mode else self._wfile
+
+            def sendall(self, data):
+                self._wfile.write(data)
+
+            def close(self):
+                pass
+
+        def dispatch(raw_request: bytes):
+            sock = _FakeSocket(raw_request)
+            server.ViewerHandler(sock, ("127.0.0.1", 0), None)
+            raw_resp = sock._wfile.getvalue()
+            head, _, body = raw_resp.partition(b"\r\n\r\n")
+            lines = head.decode("iso-8859-1").split("\r\n")
+            status = int(lines[0].split()[1])
+            headers = {k.lower(): v for k, v in (line.split(": ", 1) for line in lines[1:] if ": " in line)}
+            return status, headers, body
+
+        with tempfile.TemporaryDirectory() as d, patch.object(server, "EXPERIMENTS_DIR", Path(d)), \
+                patch.object(server, "_cache", None):
+            server._report_gzip_cache.clear()
+            folder = Path(d) / "demo"
+            folder.mkdir()
+            report = folder / "report.json"
+            raw_bytes = json.dumps({"name": "Demo", "padding": "x" * 3000}).encode("utf-8")
+            report.write_bytes(raw_bytes)
+
+            status, headers, body = dispatch(
+                b"GET /api/experiments/demo HTTP/1.1\r\nHost: localhost\r\nAccept-Encoding: gzip, deflate\r\n\r\n"
+            )
+            self.assertEqual(status, 200)
+            self.assertEqual(headers.get("content-encoding"), "gzip")
+            self.assertEqual(headers.get("cache-control"), "no-cache")
+            self.assertIn("etag", headers)
+            self.assertEqual(gzip.decompress(body), raw_bytes)
+
+            etag = headers["etag"]
+            status2, headers2, body2 = dispatch(
+                f"GET /api/experiments/demo HTTP/1.1\r\nHost: localhost\r\nAccept-Encoding: gzip\r\nIf-None-Match: {etag}\r\n\r\n".encode("ascii")
+            )
+            self.assertEqual(status2, 304)
+            self.assertEqual(headers2.get("etag"), etag)
+            self.assertEqual(body2, b"")
+
+            status3, headers3, body3 = dispatch(
+                b"GET /api/experiments/demo HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            )
+            self.assertEqual(status3, 200)
+            self.assertNotIn("content-encoding", headers3)
+            self.assertEqual(body3, raw_bytes)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed for browser math tests")
+    def test_xirr_flows_accuracy_and_speed(self):
+        app_js = (Path(__file__).resolve().parents[1] / "viewer" / "app.js").read_text(encoding="utf-8")
+        start = app_js.index("function xirrFlows(flows)")
+        end = app_js.index("function computeDcaWindow(", start)
+        xirr_src = app_js[start:end]
+        program = xirr_src + """
+const assert = require('assert');
+assert.strictEqual(xirrFlows([]), null);
+assert.strictEqual(xirrFlows([{t: 0, cf: -100}, {t: 86400000, cf: -100}]), null);
+
+const t0 = Date.UTC(2020, 0, 1);
+const t1 = Date.UTC(2022, 0, 1);
+const expected = Math.pow(1.21, 365.25 / ((t1 - t0) / 86400000)) - 1;
+const rSimple = xirrFlows([{t: t0, cf: -1000}, {t: t1, cf: 1210}]);
+assert(Math.abs(rSimple - expected) < 1e-10, `rSimple=${rSimple} expected=${expected}`);
+
+const n = 7700;
+const flows = [];
+for (let i = 0; i < n; i++) {
+  flows.push({t: t0 + i * 86400000 * 1.42, cf: -100});
+}
+flows.push({t: t0 + (n - 1) * 86400000 * 1.42, cf: 4967179.44});
+const startMs = Date.now();
+const rBig = xirrFlows(flows);
+const elapsedMs = Date.now() - startMs;
+assert(Number.isFinite(rBig) && rBig > 0.05 && rBig < 0.2, `rBig=${rBig}`);
+
+const d0 = flows[0].t;
+let npv = 0;
+let scale = 0;
+for (const f of flows) {
+  const y = (f.t - d0) / 86400000 / 365.25;
+  npv += f.cf / Math.pow(1 + rBig, y);
+  scale += Math.abs(f.cf);
+}
+assert(Math.abs(npv) / scale < 1e-9, `relResidual=${Math.abs(npv) / scale}`);
+console.log(JSON.stringify({rSimple, rBig, elapsedMs, relResidual: Math.abs(npv) / scale}));
+"""
+        t_start = time.perf_counter()
+        out = subprocess.check_output(["node", "-e", program], text=True)
+        elapsed = (time.perf_counter() - t_start) * 1000
+        res = json.loads(out)
+        self.assertLess(res["elapsedMs"], 200)
+        self.assertLess(elapsed, 5000)

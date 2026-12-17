@@ -19,6 +19,10 @@
     tradeSymbolFilter: "ALL",
     tradeSideFilter: "ALL",
     selectedTradeKey: null,
+    tradePage: 1,
+    tradePageSize: 100,
+    closedPage: 1,
+    closedPageSize: 100,
     // Range & sliding window state
     rangeStartIdx: 0,
     rangeEndIdx: 0,
@@ -76,8 +80,22 @@
   }
 
   function parseUTC(dateStr) {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    return Date.UTC(y, m - 1, d);
+    return Date.UTC(
+      Number(dateStr.slice(0, 4)),
+      Number(dateStr.slice(5, 7)) - 1,
+      Number(dateStr.slice(8, 10))
+    );
+  }
+
+  function ensureReportTimestamps(report) {
+    if (report._ts) return report._ts;
+    const curve = report.equity_curve || [];
+    const ts = new Float64Array(curve.length);
+    for (let i = 0; i < curve.length; i++) {
+      ts[i] = parseUTC(curve[i].time);
+    }
+    report._ts = ts;
+    return ts;
   }
 
   function subtractDateSpan(dateStr, amount, unit) {
@@ -209,8 +227,12 @@
     ddBenchSeries = null;
   }
 
+  const REPORT_CACHE_MAX = 3;
+  const expMetaById = new Map();
+  const reportCache = new Map();
+
   async function fetchJson(url) {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-cache" });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${url}`);
     return await res.json();
   }
@@ -269,6 +291,8 @@
     try {
       const data = await fetchJson("/api/experiments");
       ids = new Set(data.experiments.map(row => row.id));
+      expMetaById.clear();
+      data.experiments.forEach(row => expMetaById.set(row.id, row));
       explorer.load(data);
       await route();
     } catch (error) {
@@ -339,24 +363,42 @@
       if (el.dataset.id === expId) el.scrollIntoView({block:"nearest"});
     });
     const main = shell.querySelector(".main");
-    main.style.visibility = "hidden";
+    const meta = expMetaById.get(expId);
+    const sig = meta && meta.signature ? JSON.stringify(meta.signature) : null;
+    const cached = reportCache.get(expId);
     let report;
-    try {
-      report = await fetchJson("/api/experiments/" + encodeURIComponent(expId));
-    } catch (error) {
-      if (token === request) {
-        overview();
-        $("hits").textContent = "详情加载失败 " + error.message;
+    if (cached && sig !== null && cached.sig === sig) {
+      reportCache.delete(expId);
+      reportCache.set(expId, cached);
+      report = cached.report;
+    } else {
+      main.style.visibility = "hidden";
+      try {
+        report = await fetchJson("/api/experiments/" + encodeURIComponent(expId));
+      } catch (error) {
+        if (token === request) {
+          overview();
+          $("hits").textContent = "详情加载失败 " + error.message;
+        }
+        return;
       }
-      return;
+      if (token !== request) return;
+      ensureReportTimestamps(report);
+      if (reportCache.has(expId)) reportCache.delete(expId);
+      reportCache.set(expId, { sig, report });
+      while (reportCache.size > REPORT_CACHE_MAX) {
+        const oldestKey = reportCache.keys().next().value;
+        reportCache.delete(oldestKey);
+      }
     }
-    if (token !== request) return;
     main.style.visibility = "";
     state.report = report;
     state.activeSymbol = (report.symbols && report.symbols[0]) || null;
     state.tradeSymbolFilter = "ALL";
     state.tradeSideFilter = "ALL";
     state.selectedTradeKey = null;
+    state.tradePage = 1;
+    state.closedPage = 1;
 
     const curve = report.equity_curve || [];
     state.rangeStartIdx = 0;
@@ -366,7 +408,7 @@
     initIndicatorVisibility();
     renderHeader();
     renderSymbolTabs();
-    renderKlineChart();
+    renderKlineChart(false);
     initSubCharts();
     renderRangeControls();
     applyRangeUpdate(true);
@@ -394,10 +436,13 @@
       `撮合: ${r.config.execution}`,
       `费率+滑点: ${r.config.commission_bps + r.config.slippage_bps} bps`,
     ];
+    if (r.dca && r.dca.enabled) {
+      tags.splice(1, 0, `定投: ${fmtNum(r.dca.contribution, 0)} ${r.dca.currency || "CNY"}/美股交易日`);
+    }
     $("expTags").innerHTML = tags.map((t) => `<span class="tag">${t}</span>`).join("");
   }
 
-  function computeNavMetricsJS(dates, vals) {
+  function computeNavMetricsJS(dates, vals, timestamps = null) {
     if (!dates || vals.length < 2 || vals[0] <= 0) {
       return {
         total_return: null,
@@ -415,7 +460,9 @@
     const base = vals[0];
     const norm = vals.map((v) => v / base);
     const totalReturn = norm[n - 1] - 1.0;
-    const calDays = Math.max((parseUTC(dates[n - 1]) - parseUTC(dates[0])) / 86400000, 1);
+    const firstMs = timestamps ? timestamps[0] : parseUTC(dates[0]);
+    const lastMs = timestamps ? timestamps[n - 1] : parseUTC(dates[n - 1]);
+    const calDays = Math.max((lastMs - firstMs) / 86400000, 1);
     const years = calDays / 365.25;
     const cagr = norm[n - 1] > 0 && years > 0 ? Math.pow(norm[n - 1], 1.0 / years) - 1.0 : null;
 
@@ -456,7 +503,7 @@
       } else {
         const dd = norm[i] / peak - 1.0;
         if (dd < maxDD) maxDD = dd;
-        const dtMs = parseUTC(dates[i]);
+        const dtMs = timestamps ? timestamps[i] : parseUTC(dates[i]);
         if (ddStartMs === null) {
           ddStartMs = dtMs;
         }
@@ -478,13 +525,243 @@
     };
   }
 
+  // ---- DCA (external cash flow) helpers ---------------------------------
+
+  function xirrFlows(flows) {
+    if (!Array.isArray(flows) || flows.length < 2) return null;
+    let hasPositive = false;
+    let hasNegative = false;
+    let sorted = true;
+    for (let i = 0; i < flows.length; i++) {
+      const f = flows[i];
+      if (f.cf > 0) hasPositive = true;
+      if (f.cf < 0) hasNegative = true;
+      if (i > 0 && f.t < flows[i - 1].t) sorted = false;
+    }
+    if (!hasPositive || !hasNegative) return null;
+
+    const ordered = sorted ? flows : flows.slice().sort((a, b) => a.t - b.t);
+    const n = ordered.length;
+    const d0 = ordered[0].t;
+    const cfs = new Float64Array(n);
+    const years = new Float64Array(n);
+    let scale = 0;
+    for (let i = 0; i < n; i++) {
+      const cf = ordered[i].cf;
+      cfs[i] = cf;
+      years[i] = (ordered[i].t - d0) / 86400000 / 365.25;
+      scale += Math.abs(cf);
+    }
+    const tol = 1e-10 * Math.max(1.0, scale);
+
+    function evalNpv(rate) {
+      const base = 1 + rate;
+      if (base <= 0) return { f: NaN, df: NaN };
+      const logBase = Math.log(base);
+      let f = 0;
+      let df = 0;
+      for (let i = 0; i < n; i++) {
+        const term = cfs[i] * Math.exp(-years[i] * logBase);
+        f += term;
+        df -= years[i] * term;
+      }
+      return { f, df: df / base };
+    }
+
+    let lo = -0.9999;
+    let hi = 100.0;
+    let flo = evalNpv(lo).f;
+    let fhi = evalNpv(hi).f;
+    for (let i = 0; i < 12 && !(Number.isFinite(flo) && Number.isFinite(fhi) && flo * fhi <= 0); i++) {
+      hi *= 100.0;
+      fhi = evalNpv(hi).f;
+    }
+    if (!(Number.isFinite(flo) && Number.isFinite(fhi) && flo * fhi <= 0)) return null;
+    if (Math.abs(flo) <= tol) return lo;
+    if (Math.abs(fhi) <= tol) return hi;
+
+    let r = Math.min(Math.max(0.1, lo + 1e-4), hi - 1e-4);
+    for (let i = 0; i < 64; i++) {
+      const { f, df } = evalNpv(r);
+      if (!Number.isFinite(f)) {
+        r = 0.5 * (lo + hi);
+        continue;
+      }
+      if (Math.abs(f) <= tol) return r;
+      if (flo * f <= 0) {
+        hi = r;
+        fhi = f;
+      } else {
+        lo = r;
+        flo = f;
+      }
+      if (hi - lo <= 1e-11 * (1 + Math.abs(r))) return 0.5 * (lo + hi);
+      const cand = i % 8 !== 7 && Number.isFinite(df) && Math.abs(df) > 1e-18 ? r - f / df : NaN;
+      r = cand > lo && cand < hi ? cand : 0.5 * (lo + hi);
+    }
+    return 0.5 * (lo + hi);
+  }
+
+  function computeDcaWindow(report, startIdx, endIdx) {
+    const curve = report.equity_curve || [];
+    const ts = ensureReportTimestamps(report);
+    const openingIdx = startIdx > 0 ? startIdx - 1 : -1;
+    const openingNet = openingIdx >= 0 ? Number(curve[openingIdx].value_net) : 0;
+    const openingGross = openingIdx >= 0 ? Number(curve[openingIdx].value_gross) : 0;
+    const priorContrib = openingIdx >= 0 ? Number(curve[openingIdx].contributions) : 0;
+    const dates = [];
+    const ratioNet = [];
+    const ratioGross = [];
+    const flowsNet = [];
+    const flowsGross = [];
+
+    if (openingIdx >= 0 && openingNet > 0) {
+      const t = ts[openingIdx];
+      if (Number.isFinite(t)) {
+        flowsNet.push({ t, cf: -openingNet });
+        flowsGross.push({ t, cf: -openingGross });
+      }
+    }
+
+    let prevContrib = priorContrib;
+    for (let i = startIdx; i <= endIdx; i++) {
+      const p = curve[i];
+      dates.push(p.time);
+      const baseNet = openingNet + (p.contributions - priorContrib);
+      const baseGross = openingGross + (p.contributions - priorContrib);
+      ratioNet.push(baseNet > 0 ? p.value_net / baseNet : 1.0);
+      ratioGross.push(baseGross > 0 ? p.value_gross / baseGross : 1.0);
+      const delta = p.contributions - prevContrib;
+      if (delta > 1e-9) {
+        const t = ts[i];
+        if (Number.isFinite(t)) {
+          flowsNet.push({ t, cf: -delta });
+          flowsGross.push({ t, cf: -delta });
+        }
+      }
+      prevContrib = p.contributions;
+    }
+
+    const end = curve[endIdx];
+    const endT = ts[endIdx];
+    const totalContrib = end.contributions - priorContrib;
+    flowsNet.push({ t: endT, cf: end.value_net });
+    flowsGross.push({ t: endT, cf: end.value_gross });
+    const irrNet = xirrFlows(flowsNet);
+    const irrGross = xirrFlows(flowsGross);
+    const totalReturnNet = end.value_net / (openingNet + totalContrib) - 1;
+    const totalReturnGross = end.value_gross / (openingGross + totalContrib) - 1;
+
+    const tsSlice = ts.subarray(startIdx, endIdx + 1);
+    const netBase = computeNavMetricsJS(dates, ratioNet, tsSlice);
+    const grossBase = computeNavMetricsJS(dates, ratioGross, tsSlice);
+    const net = {
+      ...netBase,
+      total_return: totalReturnNet,
+      cagr: irrNet,
+      volatility: null,
+      sharpe: null,
+      sortino: null,
+      calmar: irrNet !== null && netBase.max_drawdown < -1e-12
+        ? irrNet / Math.abs(netBase.max_drawdown)
+        : null,
+    };
+    const gross = {
+      ...grossBase,
+      total_return: totalReturnGross,
+      cagr: irrGross,
+      volatility: null,
+      sharpe: null,
+      sortino: null,
+      calmar: irrGross !== null && grossBase.max_drawdown < -1e-12
+        ? irrGross / Math.abs(grossBase.max_drawdown)
+        : null,
+    };
+    return { net, gross };
+  }
+
+  function computeDcaYearly(report, startIdx, endIdx) {
+    const curve = report.equity_curve || [];
+    const ts = ensureReportTimestamps(report);
+    const rows = [];
+    let i = startIdx;
+    while (i <= endIdx) {
+      const year = Number(curve[i].time.slice(0, 4));
+      const first = i;
+      while (i <= endIdx && Number(curve[i].time.slice(0, 4)) === year) i++;
+      const last = i - 1;
+      // A nine-session stub (the 2016 start) is not meaningful when XIRR
+      // annualizes it; omit very short partial years from the yearly table.
+      if (last - first + 1 < 30) continue;
+
+      const baseIdx = first === startIdx ? startIdx - 1 : first - 1;
+      const openingNet = baseIdx >= 0 ? Number(curve[baseIdx].value_net) : 0;
+      const openingGross = baseIdx >= 0 ? Number(curve[baseIdx].value_gross) : 0;
+      const priorContrib = baseIdx >= 0 ? Number(curve[baseIdx].contributions) : 0;
+      const endP = curve[last];
+      const dates = [];
+      const globalRatioNet = [];
+      const benchVals = [];
+      const flowsNet = [];
+      const flowsGross = [];
+
+      if (baseIdx >= 0 && openingNet > 0) {
+        const t = ts[baseIdx];
+        if (Number.isFinite(t)) {
+          flowsNet.push({ t, cf: -openingNet });
+          flowsGross.push({ t, cf: -openingGross });
+        }
+      }
+
+      let prevContrib = priorContrib;
+      for (let j = first; j <= last; j++) {
+        const p = curve[j];
+        dates.push(p.time);
+        // Calendar-year drawdown uses the same "market value / cumulative
+        // contributions" multiple as the report and the main equity panel.
+        globalRatioNet.push(p.contributions > 0 ? p.value_net / p.contributions : 1.0);
+        benchVals.push(p.benchmark);
+        const delta = p.contributions - prevContrib;
+        if (delta > 1e-9) {
+          const t = ts[j];
+          if (Number.isFinite(t)) {
+            flowsNet.push({ t, cf: -delta });
+            flowsGross.push({ t, cf: -delta });
+          }
+        }
+        prevContrib = p.contributions;
+      }
+      const lastT = ts[last];
+      flowsNet.push({ t: lastT, cf: endP.value_net });
+      flowsGross.push({ t: lastT, cf: endP.value_gross });
+
+      const tsYear = ts.subarray(first, last + 1);
+      const netBase = computeNavMetricsJS(dates, globalRatioNet, tsYear);
+      const benchBase = computeNavMetricsJS(dates, benchVals, tsYear);
+      const benchPrev = baseIdx >= 0 ? curve[baseIdx].benchmark : curve[first].benchmark;
+      const bench = benchPrev > 0 ? endP.benchmark / benchPrev - 1 : null;
+      rows.push({
+        year,
+        net: xirrFlows(flowsNet),
+        gross: xirrFlows(flowsGross),
+        benchmark: bench,
+        excess: null,
+        max_dd: netBase.max_drawdown,
+        bench_max_dd: benchBase.max_drawdown,
+      });
+    }
+    return rows;
+  }
+
   function computeWindowSlice(report, startIdx, endIdx) {
     const curve = report.equity_curve || [];
     if (!curve.length) return null;
 
+    const ts = ensureReportTimestamps(report);
     const sIdx = Math.max(0, Math.min(startIdx, curve.length - 1));
     const eIdx = Math.max(sIdx, Math.min(endIdx, curve.length - 1));
     const sub = curve.slice(sIdx, eIdx + 1);
+    const tsSlice = ts.subarray(sIdx, eIdx + 1);
     const startDate = sub[0].time;
     const endDate = sub[sub.length - 1].time;
 
@@ -513,32 +790,56 @@
     });
 
     const dates = normCurve.map((p) => p.time);
-    const mNet = computeNavMetricsJS(dates, normCurve.map((p) => p.net));
-    const mGross = computeNavMetricsJS(dates, normCurve.map((p) => p.gross));
+    const isDca = !!(report.dca && report.dca.enabled);
+
+    const mAll = report.metrics?.all;
+    const mIs = report.metrics?.is;
+    const mOos = report.metrics?.oos;
+    let matchedScope = null;
+    if (sIdx === 0 && eIdx === curve.length - 1) {
+      matchedScope = mAll || null;
+    } else if (mIs && startDate === mIs.start && endDate === mIs.end) {
+      matchedScope = mIs;
+    } else if (mOos && startDate === mOos.start && endDate === mOos.end) {
+      matchedScope = mOos;
+    }
+
+    let mNet;
+    let mGross;
+    if (isDca) {
+      if (matchedScope && matchedScope.net && matchedScope.gross) {
+        mNet = { ...matchedScope.net };
+        mGross = { ...matchedScope.gross };
+      } else {
+        const dcaMetrics = computeDcaWindow(report, sIdx, eIdx);
+        mNet = dcaMetrics.net;
+        mGross = dcaMetrics.gross;
+      }
+    } else {
+      mNet = computeNavMetricsJS(dates, normCurve.map((p) => p.net), tsSlice);
+      mGross = computeNavMetricsJS(dates, normCurve.map((p) => p.gross), tsSlice);
+    }
 
     let mBench = null;
     let excessCagr = null;
-    const benchPts = normCurve.filter((p) => p.benchmark !== null);
-    if (benchPts.length >= 2) {
-      mBench = computeNavMetricsJS(benchPts.map((p) => p.time), benchPts.map((p) => p.benchmark));
-      if (mNet.cagr !== null && mBench.cagr !== null) {
+    const benchDates = [];
+    const benchVals = [];
+    const benchTsList = [];
+    for (let i = 0; i < normCurve.length; i++) {
+      if (normCurve[i].benchmark !== null) {
+        benchDates.push(normCurve[i].time);
+        benchVals.push(normCurve[i].benchmark);
+        benchTsList.push(tsSlice[i]);
+      }
+    }
+    if (benchVals.length >= 2) {
+      mBench = computeNavMetricsJS(benchDates, benchVals, benchTsList);
+      if (!isDca && mNet.cagr !== null && mBench.cagr !== null) {
         excessCagr = mNet.cagr - mBench.cagr;
       }
     }
 
-    // Match precomputed annual turnover if window aligns with All / IS / OOS
-    let annTurnover = null;
-    const mAll = report.metrics?.all;
-    const mIs = report.metrics?.is;
-    const mOos = report.metrics?.oos;
-    if (sIdx === 0 && eIdx === curve.length - 1) {
-      annTurnover = mAll?.net?.annual_turnover ?? null;
-    } else if (mIs && startDate === mIs.start && endDate === mIs.end) {
-      annTurnover = mIs.net?.annual_turnover ?? null;
-    } else if (mOos && startDate === mOos.start && endDate === mOos.end) {
-      annTurnover = mOos.net?.annual_turnover ?? null;
-    }
-    mNet.annual_turnover = annTurnover;
+    mNet.annual_turnover = matchedScope?.net?.annual_turnover ?? null;
 
     const trades = (report.trades || []).filter((t) => t.date >= startDate && t.date <= endDate);
     const closedTrades = (report.closed_trades || []).filter(
@@ -557,7 +858,41 @@
       avgHold = closedTrades.reduce((a, ct) => a + ct.holding_days, 0) / closedTrades.length;
     }
 
-    // Recompute yearly returns inside window
+    return {
+      startIdx: sIdx,
+      endIdx: eIdx,
+      start: startDate,
+      end: endDate,
+      days: normCurve.length,
+      calYears: (tsSlice[tsSlice.length - 1] - tsSlice[0]) / (86400000 * 365.25),
+      normCurve,
+      net: mNet,
+      gross: mGross,
+      benchmark: mBench,
+      excess_cagr: excessCagr,
+      trades,
+      closedTrades,
+      tradeStats: {
+        total_trades: trades.length,
+        closed_count: closedTrades.length,
+        win_rate: winRate,
+        profit_factor: profitFactor,
+        avg_holding_days: avgHold,
+      },
+      yearly_returns: null,
+    };
+  }
+
+  function getWindowYearlyReturns(report, win) {
+    if (!win) return [];
+    if (win.yearly_returns !== null) return win.yearly_returns;
+    const isDca = !!(report.dca && report.dca.enabled);
+    if (isDca) {
+      win.yearly_returns = computeDcaYearly(report, win.startIdx, win.endIdx);
+      return win.yearly_returns;
+    }
+    const normCurve = win.normCurve;
+    const yearlyReturns = [];
     const yearlyMap = new Map();
     normCurve.forEach((p, idx) => {
       const yr = Number(p.time.slice(0, 4));
@@ -565,7 +900,6 @@
       yearlyMap.get(yr).push({ idx, pt: p });
     });
 
-    const yearlyReturns = [];
     for (const [yr, items] of yearlyMap.entries()) {
       const firstIdx = items[0].idx;
       const basePt = firstIdx > 0 ? normCurve[firstIdx - 1] : items[0].pt;
@@ -612,30 +946,8 @@
         bench_max_dd: yrBenchMaxDD,
       });
     }
-
-    return {
-      startIdx: sIdx,
-      endIdx: eIdx,
-      start: startDate,
-      end: endDate,
-      days: normCurve.length,
-      calYears: (parseUTC(endDate) - parseUTC(startDate)) / (86400000 * 365.25),
-      normCurve,
-      net: mNet,
-      gross: mGross,
-      benchmark: mBench,
-      excess_cagr: excessCagr,
-      trades,
-      closedTrades,
-      tradeStats: {
-        total_trades: trades.length,
-        closed_count: closedTrades.length,
-        win_rate: winRate,
-        profit_factor: profitFactor,
-        avg_holding_days: avgHold,
-      },
-      yearly_returns: yearlyReturns,
-    };
+    win.yearly_returns = yearlyReturns;
+    return yearlyReturns;
   }
 
   function renderRangeControls() {
@@ -835,15 +1147,19 @@
     applyRangeUpdate(true);
   }
 
-  function applyRangeUpdate(syncKlineZoom, reviewing = false) {
+  function applyRangeUpdate(syncKlineZoom, reviewing = false, isDragging = false) {
     if (!state.report) return;
     const winData = computeWindowSlice(state.report, state.rangeStartIdx, state.rangeEndIdx);
     if (!winData) return;
     state.windowData = winData;
+    if (!isDragging) {
+      state.tradePage = 1;
+      state.closedPage = 1;
+    }
 
     renderSliderVisuals(winData);
     renderKpis(winData);
-    if (!reviewing) {
+    if (!isDragging && !reviewing) {
       beforeReview = null;
       rolling.update(state.report, winData.endIdx);
     }
@@ -851,7 +1167,9 @@
     if (syncKlineZoom) {
       syncKlineToRange(winData.start, winData.end);
     }
-    renderBottomPanel();
+    if (!isDragging) {
+      renderBottomPanel();
+    }
   }
 
   function syncKlineToRange(startDate, endDate) {
@@ -887,6 +1205,7 @@
     const bench = winData.benchmark || {};
     const trades = winData.tradeStats || {};
     const benchLabel = (state.report && state.report.benchmark_name) || "Buy & Hold";
+    const isDca = !!(state.report && state.report.dca && state.report.dca.enabled);
 
     const hasBench = bench.total_return !== null && bench.total_return !== undefined;
     const excessTotal =
@@ -903,22 +1222,28 @@
         : null;
 
     const turnoverOrPf =
-      net.annual_turnover !== null && net.annual_turnover !== undefined
-        ? `年换手 ${fmtPct(net.annual_turnover, false)}`
-        : `盈亏比 ${fmtNum(trades.profit_factor)}`;
+      isDca
+        ? "逐日买入，无卖出"
+        : net.annual_turnover !== null && net.annual_turnover !== undefined
+          ? `年换手 ${fmtPct(net.annual_turnover, false)}`
+          : `盈亏比 ${fmtNum(trades.profit_factor)}`;
 
     const cards = [
       {
-        label: "净年化收益 (Net CAGR)",
+        label: isDca ? "资金加权年化 (XIRR)" : "净年化收益 (Net CAGR)",
         value: fmtPct(net.cagr),
         cls: clsBySign(net.cagr),
-        sub: `Gross ${fmtPct(gross.cagr)} | 超额年化 ${fmtPct(winData.excess_cagr)}`,
+        sub: isDca
+          ? `Gross ${fmtPct(gross.cagr)} | 期初买入年化 ${fmtPct(bench.cagr)}`
+          : `Gross ${fmtPct(gross.cagr)} | 超额年化 ${fmtPct(winData.excess_cagr)}`,
       },
       {
-        label: "策略累计收益 (Total Return)",
+        label: isDca ? "定投累计收益 (期末市值/累计投入-1)" : "策略累计收益 (Total Return)",
         value: fmtPct(net.total_return),
         cls: clsBySign(net.total_return),
-        sub: `超额收益(vs B&H) ${fmtPct(excessTotal)} | ${winData.start} ~ ${winData.end}`,
+        sub: isDca
+          ? `相对期初买入收益差 ${fmtPct(excessTotal)} | ${winData.start} ~ ${winData.end}`
+          : `超额收益(vs B&H) ${fmtPct(excessTotal)} | ${winData.start} ~ ${winData.end}`,
       },
       {
         label: `买入并持有收益 (${benchLabel})`,
@@ -932,10 +1257,10 @@
         value: fmtPct(bench.max_drawdown, false),
         cls: "neg",
         cardCls: "bench-card",
-        sub: `策略回撤改善 ${fmtPct(ddDiff)} | B&H 修复 ${bench.max_dd_duration_days ?? "-"} 天`,
+        sub: `${isDca ? "定投倍数回撤差" : "策略回撤改善"} ${fmtPct(ddDiff)} | B&H 修复 ${bench.max_dd_duration_days ?? "-"} 天`,
       },
       {
-        label: "策略最大回撤 (Strategy Max DD)",
+        label: isDca ? "定投倍数最大回撤 (市值/累计投入)" : "策略最大回撤 (Strategy Max DD)",
         value: fmtPct(net.max_drawdown, false),
         cls: "neg",
         sub: `修复 ${net.max_dd_duration_days ?? "-"} 天 | B&H ${fmtPct(bench.max_drawdown, false)}`,
@@ -989,7 +1314,7 @@
       btn.addEventListener("click", () => {
         state.activeSymbol = btn.dataset.symbol;
         renderSymbolTabs();
-        renderKlineChart();
+        renderKlineChart(!state.windowData);
         if (state.windowData) {
           syncKlineToRange(state.windowData.start, state.windowData.end);
         }
@@ -1036,7 +1361,7 @@
     return map;
   }
 
-  function renderKlineChart() {
+  function renderKlineChart(fit = true) {
     destroyMainChart();
     const sym = state.activeSymbol;
     if (!sym || !state.report || !state.report.charts[sym]) return;
@@ -1110,7 +1435,9 @@
     });
 
     applyMarkersToCandleSeries();
-    klineChart.timeScale().fitContent();
+    if (fit) {
+      klineChart.timeScale().fitContent();
+    }
 
     const weightMap = buildWeightLookup(sym);
     const barByTime = {};
@@ -1188,15 +1515,16 @@
     const gross = winData.gross || {};
     const bench = winData.benchmark || {};
     const benchName = (state.report && state.report.benchmark_name) || "买入并持有";
+    const isDca = !!(state.report && state.report.dca && state.report.dca.enabled);
     $("equityLegend").innerHTML = `
       <span>区间 (${winData.start} ~ ${winData.end}):</span>
-      <span class="${clsBySign(net.total_return)}">Net 累计 <strong>${fmtPct(net.total_return)}</strong> (年化 ${fmtPct(net.cagr)})</span>
+      <span class="${clsBySign(net.total_return)}">${isDca ? "定投累计" : "Net 累计"} <strong>${fmtPct(net.total_return)}</strong> (${isDca ? "XIRR" : "年化"} ${fmtPct(net.cagr)})</span>
       <span style="color:#f0b90b;">Gross <strong>${fmtPct(gross.total_return)}</strong></span>
       <span style="color:#a371f7;">${benchName} <strong>${fmtPct(bench.total_return)}</strong> (年化 ${fmtPct(bench.cagr)})</span>
     `;
     $("ddLegend").innerHTML = `
       <span>区间最大回撤 (${winData.start} ~ ${winData.end}):</span>
-      <span class="neg">策略最大回撤 <strong>${fmtPct(net.max_drawdown, false)}</strong> (修复 ${net.max_dd_duration_days ?? "-"}天)</span>
+      <span class="neg">${isDca ? "定投倍数回撤" : "策略最大回撤"} <strong>${fmtPct(net.max_drawdown, false)}</strong> (修复 ${net.max_dd_duration_days ?? "-"}天)</span>
       <span style="color:#a371f7;">${benchName} 最大回撤 <strong>${fmtPct(bench.max_drawdown, false)}</strong> (修复 ${bench.max_dd_duration_days ?? "-"}天)</span>
     `;
   }
@@ -1261,9 +1589,10 @@
       const grossRet = pt.gross - 1.0;
       const benchRet = pt.benchmark !== null ? pt.benchmark - 1.0 : null;
       const benchName = (state.report && state.report.benchmark_name) || "买入并持有";
+      const isDca = !!(state.report && state.report.dca && state.report.dca.enabled);
       $("equityLegend").innerHTML = `
         <span><strong>${pt.time}</strong></span>
-        <span class="${clsBySign(netRet)}">Net 收益 <strong>${fmtPct(netRet)}</strong> (${fmtNum(pt.net, 3)}x)</span>
+        <span class="${clsBySign(netRet)}">${isDca ? "区间倍数" : "Net 收益"} <strong>${fmtPct(netRet)}</strong> (${fmtNum(pt.net, 3)}x)</span>
         <span style="color:#f0b90b;">Gross <strong>${fmtPct(grossRet)}</strong></span>
         <span style="color:#a371f7;">${benchName} <strong>${fmtPct(benchRet)}</strong>${pt.benchmark !== null ? ` (${fmtNum(pt.benchmark, 3)}x)` : ""}</span>
       `;
@@ -1318,6 +1647,46 @@
     isSyncingTimeScale = false;
   }
 
+  function renderPaginationBar(idPrefix, page, pageSize, total) {
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const safePage = Math.max(1, Math.min(page, totalPages));
+    const startIdx = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
+    const endIdx = Math.min(total, safePage * pageSize);
+    return `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:10px; flex-wrap:wrap; font-size:12px; color:var(--text-secondary);">
+        <span>显示 ${startIdx}-${endIdx} / 共 ${total} 条</span>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <span>每页</span>
+          <select id="${idPrefix}PageSize">
+            ${[50, 100, 200, 500]
+              .map((sz) => `<option value="${sz}" ${pageSize === sz ? "selected" : ""}>${sz}</option>`)
+              .join("")}
+          </select>
+          <button class="btn" id="${idPrefix}First" ${safePage <= 1 ? "disabled" : ""}>首页</button>
+          <button class="btn" id="${idPrefix}Prev" ${safePage <= 1 ? "disabled" : ""}>上一页</button>
+          <span style="padding:0 4px; color:var(--text-primary);">第 ${safePage} / ${totalPages} 页</span>
+          <button class="btn" id="${idPrefix}Next" ${safePage >= totalPages ? "disabled" : ""}>下一页</button>
+          <button class="btn" id="${idPrefix}Last" ${safePage >= totalPages ? "disabled" : ""}>末页</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindPaginationBar(idPrefix, currentPage, totalPages, onPageChange, onPageSizeChange) {
+    const sizeEl = $(`${idPrefix}PageSize`);
+    const firstEl = $(`${idPrefix}First`);
+    const prevEl = $(`${idPrefix}Prev`);
+    const nextEl = $(`${idPrefix}Next`);
+    const lastEl = $(`${idPrefix}Last`);
+    if (sizeEl) {
+      sizeEl.addEventListener("change", (e) => onPageSizeChange(Number(e.target.value)));
+    }
+    if (firstEl) firstEl.addEventListener("click", () => onPageChange(1));
+    if (prevEl) prevEl.addEventListener("click", () => onPageChange(Math.max(1, currentPage - 1)));
+    if (nextEl) nextEl.addEventListener("click", () => onPageChange(Math.min(totalPages, currentPage + 1)));
+    if (lastEl) lastEl.addEventListener("click", () => onPageChange(totalPages));
+  }
+
   function renderBottomPanel() {
     const container = $("bottomContent");
     const r = state.report;
@@ -1335,10 +1704,15 @@
         if (state.tradeSideFilter !== "ALL" && t.side !== state.tradeSideFilter) return false;
         return true;
       });
+      const totalTrades = trades.length;
+      const totalPages = Math.max(1, Math.ceil(totalTrades / state.tradePageSize));
+      state.tradePage = Math.max(1, Math.min(state.tradePage, totalPages));
+      const startOffset = (state.tradePage - 1) * state.tradePageSize;
+      const pageTrades = trades.slice(startOffset, startOffset + state.tradePageSize);
 
-      const rowsHtml = trades
+      const rowsHtml = pageTrades
         .map((t, idx) => {
-          const key = `${t.date}_${t.symbol}_${t.side}_${idx}`;
+          const key = `${t.date}_${t.symbol}_${t.side}_${startOffset + idx}`;
           const isSel = key === state.selectedTradeKey ? "selected-row" : "";
           const badgeColor = t.side === "BUY" ? colors.buy : colors.sell;
           return `
@@ -1390,36 +1764,59 @@
             <tbody>${rowsHtml || '<tr><td colspan="9" class="empty-state">当前回测窗口内无匹配成交记录</td></tr>'}</tbody>
           </table>
         </div>
+        ${renderPaginationBar("trade", state.tradePage, state.tradePageSize, totalTrades)}
       `;
 
       $("tradeSymFilter").addEventListener("change", (e) => {
         state.tradeSymbolFilter = e.target.value;
+        state.tradePage = 1;
         renderBottomPanel();
       });
       $("tradeSideFilter").addEventListener("change", (e) => {
         state.tradeSideFilter = e.target.value;
+        state.tradePage = 1;
         renderBottomPanel();
       });
 
-      container.querySelectorAll("tr.clickable-row").forEach((row) => {
-        row.addEventListener("click", () => {
+      bindPaginationBar(
+        "trade",
+        state.tradePage,
+        totalPages,
+        (nextPage) => {
+          state.tradePage = nextPage;
+          renderBottomPanel();
+        },
+        (nextSize) => {
+          state.tradePageSize = nextSize;
+          state.tradePage = 1;
+          renderBottomPanel();
+        }
+      );
+
+      const tbody = container.querySelector("tbody");
+      if (tbody) {
+        tbody.addEventListener("click", (e) => {
+          const row = e.target.closest("tr.clickable-row");
+          if (!row) return;
           const sym = row.dataset.symbol;
           const dt = row.dataset.date;
           state.selectedTradeKey = row.dataset.key;
+          tbody.querySelectorAll("tr.selected-row").forEach((el) => el.classList.remove("selected-row"));
+          row.classList.add("selected-row");
           if (sym !== state.activeSymbol) {
             state.activeSymbol = sym;
             renderSymbolTabs();
-            renderKlineChart();
+            renderKlineChart(false);
           }
           zoomKlineToDate(dt);
-          renderBottomPanel();
         });
-      });
+      }
       return;
     }
 
     if (state.bottomTab === "yearly") {
-      const rows = (win.yearly_returns || [])
+      const isDca = !!(r.dca && r.dca.enabled);
+      const rows = getWindowYearlyReturns(r, win)
         .map(
           (yr) => `
           <tr>
@@ -1441,11 +1838,11 @@
             <thead>
               <tr>
                 <th>年份</th>
-                <th>策略 Net (扣费)</th>
-                <th>策略 Gross (免佣)</th>
+                <th>${isDca ? "定投 Net (XIRR)" : "策略 Net (扣费)"}</th>
+                <th>${isDca ? "定投 Gross (XIRR)" : "策略 Gross (免佣)"}</th>
                 <th>买入并持有收益</th>
                 <th>超额收益</th>
-                <th>策略年内回撤</th>
+                <th>${isDca ? "定投倍数回撤" : "策略年内回撤"}</th>
                 <th>买入并持有回撤</th>
               </tr>
             </thead>
@@ -1458,7 +1855,13 @@
 
     if (state.bottomTab === "closed") {
       const closed = win.closedTrades || [];
-      const rows = closed
+      const totalClosed = closed.length;
+      const totalPages = Math.max(1, Math.ceil(totalClosed / state.closedPageSize));
+      state.closedPage = Math.max(1, Math.min(state.closedPage, totalPages));
+      const startOffset = (state.closedPage - 1) * state.closedPageSize;
+      const pageClosed = closed.slice(startOffset, startOffset + state.closedPageSize);
+
+      const rows = pageClosed
         .map(
           (ct) => `
           <tr class="clickable-row" data-symbol="${ct.symbol}" data-date="${ct.exit_date}">
@@ -1493,18 +1896,36 @@
             <tbody>${rows || '<tr><td colspan="8" class="empty-state">当前窗口内暂无已平仓记录</td></tr>'}</tbody>
           </table>
         </div>
+        ${renderPaginationBar("closed", state.closedPage, state.closedPageSize, totalClosed)}
       `;
-      container.querySelectorAll("tr.clickable-row").forEach((row) => {
-        row.addEventListener("click", () => {
+      bindPaginationBar(
+        "closed",
+        state.closedPage,
+        totalPages,
+        (nextPage) => {
+          state.closedPage = nextPage;
+          renderBottomPanel();
+        },
+        (nextSize) => {
+          state.closedPageSize = nextSize;
+          state.closedPage = 1;
+          renderBottomPanel();
+        }
+      );
+      const tbody = container.querySelector("tbody");
+      if (tbody) {
+        tbody.addEventListener("click", (e) => {
+          const row = e.target.closest("tr.clickable-row");
+          if (!row) return;
           const sym = row.dataset.symbol;
           if (sym !== state.activeSymbol) {
             state.activeSymbol = sym;
             renderSymbolTabs();
-            renderKlineChart();
+            renderKlineChart(false);
           }
           zoomKlineToDate(row.dataset.date);
         });
-      });
+      }
       return;
     }
 
@@ -1532,7 +1953,7 @@
     rafPending = true;
     requestAnimationFrame(() => {
       rafPending = false;
-      applyRangeUpdate(true);
+      applyRangeUpdate(true, false, true);
     });
   }
 
@@ -1595,7 +2016,7 @@
     function onPointerUp() {
       if (!dragMode) return;
       dragMode = null;
-      applyRangeUpdate(true);
+      applyRangeUpdate(true, false, false);
     }
 
     [leftHandle, rightHandle, winEl].forEach((el) => {
@@ -1640,7 +2061,7 @@
           $("colorGroup")
             .querySelectorAll("button")
             .forEach((b) => b.classList.toggle("active", b.dataset.scheme === state.scheme));
-          renderKlineChart();
+          renderKlineChart(!state.windowData);
           if (state.windowData) {
             syncKlineToRange(state.windowData.start, state.windowData.end);
           }

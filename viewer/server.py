@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import threading
-from collections import Counter
+from collections import Counter, OrderedDict
 
 import json
 import mimetypes
@@ -34,6 +35,30 @@ ALIASES = {
 }
 _lock = threading.Lock()
 _cache = None
+_report_lock = threading.Lock()
+_report_gzip_cache: OrderedDict[tuple[str, int, int], bytes] = OrderedDict()
+_REPORT_CACHE_MAX = 4
+_COMPRESSIBLE_EXTS = {".html", ".js", ".css", ".json", ".svg"}
+
+
+def _compress_gzip(raw: bytes) -> bytes:
+    return gzip.compress(raw, compresslevel=4)
+
+
+def _get_report_gzip(exp_id: str, report_path: Path, mtime_ns: int, size: int) -> bytes:
+    key = (exp_id, mtime_ns, size)
+    with _report_lock:
+        cached = _report_gzip_cache.get(key)
+        if cached is not None:
+            _report_gzip_cache.move_to_end(key)
+            return cached
+    gz_bytes = _compress_gzip(report_path.read_bytes())
+    with _report_lock:
+        _report_gzip_cache[key] = gz_bytes
+        _report_gzip_cache.move_to_end(key)
+        while len(_report_gzip_cache) > _REPORT_CACHE_MAX:
+            _report_gzip_cache.popitem(last=False)
+    return gz_bytes
 
 
 def market(symbol):
@@ -116,14 +141,62 @@ class ViewerHandler(BaseHTTPRequestHandler):
         # Keep daemon stdout clean unless debugging
         pass
 
-    def _send_json(self, payload: object, status: HTTPStatus = HTTPStatus.OK) -> None:
-        body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    def _accepts_gzip(self) -> bool:
+        return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+
+    def _send_not_modified(self, etag: str, cache_control: str = "no-cache") -> None:
+        self.send_response(HTTPStatus.NOT_MODIFIED)
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", cache_control)
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _send_bytes(
+        self,
+        payload: bytes,
+        content_type: str,
+        status: HTTPStatus = HTTPStatus.OK,
+        *,
+        etag: str | None = None,
+        cache_control: str = "no-store",
+        compressible: bool = True,
+        precompressed: bytes | None = None,
+    ) -> None:
+        if etag and self.headers.get("If-None-Match") == etag:
+            self._send_not_modified(etag, cache_control)
+            return
+
+        use_gzip = compressible and self._accepts_gzip() and (
+            precompressed is not None or len(payload) >= 1024
+        )
+        if use_gzip:
+            body = precompressed if precompressed is not None else _compress_gzip(payload)
+        else:
+            body = payload
+
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", cache_control)
+        if etag:
+            self.send_header("ETag", etag)
+        if compressible or etag:
+            self.send_header("Vary", "Accept-Encoding")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_json(self, payload: object, status: HTTPStatus = HTTPStatus.OK) -> None:
+        body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        self._send_bytes(
+            body,
+            "application/json; charset=utf-8",
+            status=status,
+            cache_control="no-store",
+            compressible=True,
+        )
 
     def _send_file(self, file_path: Path) -> None:
         resolved = file_path.resolve()
@@ -134,14 +207,21 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.send_error(HTTPStatus.FORBIDDEN, "Forbidden")
             return
 
+        stat = resolved.stat()
+        etag = f'"{stat.st_mtime_ns}-{stat.st_size}"'
+        if self.headers.get("If-None-Match") == etag:
+            self._send_not_modified(etag, "no-cache")
+            return
+
         mime_type, _ = mimetypes.guess_type(str(resolved))
         content = resolved.read_bytes()
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", f"{mime_type or 'application/octet-stream'}; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(content)))
-        self.end_headers()
-        self.wfile.write(content)
+        self._send_bytes(
+            content,
+            f"{mime_type or 'application/octet-stream'}; charset=utf-8",
+            etag=etag,
+            cache_control="no-cache",
+            compressible=(resolved.suffix.lower() in _COMPRESSIBLE_EXTS),
+        )
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -176,13 +256,30 @@ class ViewerHandler(BaseHTTPRequestHandler):
             if not str(report_path).startswith(str(EXPERIMENTS_DIR.resolve())) or not report_path.exists():
                 self._send_json({"error": f"Experiment '{exp_id}' not found"}, status=HTTPStatus.NOT_FOUND)
                 return
-            raw_bytes = report_path.read_bytes()
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(raw_bytes)))
-            self.end_headers()
-            self.wfile.write(raw_bytes)
+            stat = report_path.stat()
+            etag = f'"{stat.st_mtime_ns}-{stat.st_size}"'
+            if self.headers.get("If-None-Match") == etag:
+                self._send_not_modified(etag, "no-cache")
+                return
+            if self._accepts_gzip():
+                gz_bytes = _get_report_gzip(exp_id, report_path, stat.st_mtime_ns, stat.st_size)
+                self._send_bytes(
+                    b"",
+                    "application/json; charset=utf-8",
+                    etag=etag,
+                    cache_control="no-cache",
+                    compressible=True,
+                    precompressed=gz_bytes,
+                )
+            else:
+                raw_bytes = report_path.read_bytes()
+                self._send_bytes(
+                    raw_bytes,
+                    "application/json; charset=utf-8",
+                    etag=etag,
+                    cache_control="no-cache",
+                    compressible=False,
+                )
             return
 
         self.send_error(HTTPStatus.NOT_FOUND, "Not found")
