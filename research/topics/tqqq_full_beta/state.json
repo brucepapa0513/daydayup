@@ -1,0 +1,14 @@
+{
+  "topic": "tqqq_full_beta",
+  "status": "interactive",
+  "pid": null,
+  "backend": "antigravity",
+  "current_round": 9,
+  "max_rounds": 10,
+  "stagnation": 0,
+  "best_score": 1.524436,
+  "best_passed_gates": false,
+  "best_target_met": false,
+  "stop_reason": "",
+  "updated_at": "2026-12-15 12:26:24"
+}

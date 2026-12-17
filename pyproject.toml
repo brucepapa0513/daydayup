@@ -1,0 +1,13 @@
+[project]
+name = "daydayup"
+version = "0.1.0"
+description = "Lightweight local quantitative backtesting & TradingView visualization workspace"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "akshare>=1.20.39",
+    "numpy>=2.4.6",
+    "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
+    "yfinance>=1.8.0",
+]

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+data/*.parquet
+.pytest_cache/
+experiments/.index_cache.json
+experiments
+.agents/

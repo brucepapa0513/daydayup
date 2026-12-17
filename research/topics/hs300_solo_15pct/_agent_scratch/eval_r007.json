@@ -1,0 +1,396 @@
+{
+  "ok": true,
+  "score": 0.219941,
+  "passed_gates": false,
+  "target_met": false,
+  "gate_failures": [
+    "VAL_TRADES 3 < 4"
+  ],
+  "error": null,
+  "strategy_name": "默认多头 + MA160破位早离场 + 恐慌否决 + 长期空仓后1日快回场",
+  "strategy_hypothesis": "深度熊市后（连续空仓>=150交易日）第一次收复MA160即回场，可减少2019/2024式底部V型修复的等待成本；而普通回调（空仓时间短，如2021年末）仍用5日慢确认以避免假突破。同时20日波动率>35%时暂停破位清仓，避免2020年3月式恐慌底被卖飞。",
+  "params": {
+    "ma_window": 160,
+    "slope_window": 60,
+    "exit_confirm": 8,
+    "reentry_confirm": 5,
+    "fast_reentry_confirm": 1,
+    "min_flat_days": 150,
+    "panic_vol_window": 20,
+    "panic_vol_limit": 0.35
+  },
+  "metrics": {
+    "dev": {
+      "start": "2016-12-14",
+      "end": "2024-12-31",
+      "days": 1956,
+      "net": {
+        "total_return": 0.8686293972089267,
+        "cagr": 0.0807968651274309,
+        "volatility": 0.1564617540221776,
+        "sharpe": 0.5932394827503626,
+        "sortino": 0.4770192059280261,
+        "max_drawdown": -0.23241105652992278,
+        "max_dd_duration_days": 1317,
+        "calmar": 0.347646391414379,
+        "annual_turnover": 0.5794328371015489
+      },
+      "gross": {
+        "total_return": 0.8855220317194736,
+        "cagr": 0.0820063379882896,
+        "volatility": 0.15653422338528225,
+        "sharpe": 0.6004473250955004,
+        "sortino": 0.48269242891303166,
+        "max_drawdown": -0.2293345508211304,
+        "max_dd_duration_days": 1317,
+        "calmar": 0.3575838777657645,
+        "annual_turnover": 0.5794328371015489
+      },
+      "benchmark": {
+        "total_return": 0.32929352064831185,
+        "cagr": 0.03600828561403291,
+        "volatility": 0.19314932867384652,
+        "sharpe": 0.28648113420351334,
+        "sortino": 0.2917384890157884,
+        "max_drawdown": -0.42157023547062245,
+        "max_dd_duration_days": 1412,
+        "calmar": 0.08541467728108187,
+        "annual_turnover": null
+      },
+      "excess_cagr": 0.044788579513397986,
+      "trades": {
+        "total_trades": 9,
+        "closed_count": 4,
+        "win_rate": 0.75,
+        "profit_factor": 21.361621951318043,
+        "avg_holding_days": 385.75
+      }
+    },
+    "is": {
+      "start": "2016-12-14",
+      "end": "2021-12-31",
+      "days": 1230,
+      "net": {
+        "total_return": 0.6819647487259382,
+        "cagr": 0.10854394239898824,
+        "volatility": 0.16550896999033055,
+        "sharpe": 0.72716026200268,
+        "sortino": 0.5934735027631529,
+        "max_drawdown": -0.17186154640950568,
+        "max_dd_duration_days": 403,
+        "calmar": 0.6315778291692635,
+        "annual_turnover": 0.6143271362783559
+      },
+      "gross": {
+        "total_return": 0.6920868766096135,
+        "cagr": 0.10986288966436342,
+        "volatility": 0.1655186178979267,
+        "sharpe": 0.7345633241193421,
+        "sortino": 0.5989253815823973,
+        "max_drawdown": -0.1718615464095058,
+        "max_dd_duration_days": 403,
+        "calmar": 0.6392523048907397,
+        "annual_turnover": 0.6143271362783559
+      },
+      "benchmark": {
+        "total_return": 0.5709378221213199,
+        "cagr": 0.09364215813280041,
+        "volatility": 0.19461506774297566,
+        "sharpe": 0.5733632504336411,
+        "sortino": 0.5606520252461178,
+        "max_drawdown": -0.3129127761329994,
+        "max_dd_duration_days": 887,
+        "calmar": 0.29925961889456076,
+        "annual_turnover": null
+      },
+      "excess_cagr": 0.014901784266187823,
+      "trades": {
+        "total_trades": 6,
+        "closed_count": 3,
+        "win_rate": 1.0,
+        "profit_factor": null,
+        "avg_holding_days": 439.6666666666667
+      }
+    },
+    "val": {
+      "start": "2022-01-04",
+      "end": "2024-12-31",
+      "days": 726,
+      "net": {
+        "total_return": 0.11098011930653362,
+        "cagr": 0.03582824359322734,
+        "volatility": 0.1399764747175761,
+        "sharpe": 0.33059409405154705,
+        "sortino": 0.2660936649001763,
+        "max_drawdown": -0.13292256255003498,
+        "max_dd_duration_days": 604,
+        "calmar": 0.26954222748858603,
+        "annual_turnover": 0.5203143963474542
+      },
+      "gross": {
+        "total_return": 0.11431750803329943,
+        "cagr": 0.03686797753303739,
+        "volatility": 0.14017543602425397,
+        "sharpe": 0.33775326634048614,
+        "sortino": 0.2722424634815404,
+        "max_drawdown": -0.13118667178436916,
+        "max_dd_duration_days": 604,
+        "calmar": 0.28103447577080914,
+        "annual_turnover": 0.5203143963474542
+      },
+      "benchmark": {
+        "total_return": -0.150769337506502,
+        "cagr": -0.05319477635831238,
+        "volatility": 0.1907464070882767,
+        "sharpe": -0.202869876555073,
+        "sortino": -0.2211196574105661,
+        "max_drawdown": -0.32686540228014116,
+        "max_dd_duration_days": 1091,
+        "calmar": -0.16274214397497355,
+        "annual_turnover": null
+      },
+      "excess_cagr": 0.08902301995153972,
+      "trades": {
+        "total_trades": 3,
+        "closed_count": 1,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "avg_holding_days": 224.0
+      }
+    }
+  },
+  "robustness": {
+    "causal_ok": true,
+    "causal_max_diff": 0.0,
+    "causal_msg": "Passed causal prefix invariance.",
+    "stress_cost_bps_one_way": 20.0,
+    "stress_val": {
+      "start": "2022-01-04",
+      "end": "2024-12-31",
+      "days": 726,
+      "net": {
+        "total_return": 0.10765382709354987,
+        "cagr": 0.03478989630017981,
+        "volatility": 0.13978512846970956,
+        "sharpe": 0.32340693012426674,
+        "sortino": 0.25995291063230064,
+        "max_drawdown": -0.13465498846387292,
+        "max_dd_duration_days": 604,
+        "calmar": 0.258363219194911,
+        "annual_turnover": 0.5199683278071955
+      },
+      "gross": {
+        "total_return": 0.11431750803329943,
+        "cagr": 0.03686797753303739,
+        "volatility": 0.14017543602425397,
+        "sharpe": 0.33775326634048614,
+        "sortino": 0.2722424634815404,
+        "max_drawdown": -0.13118667178436916,
+        "max_dd_duration_days": 604,
+        "calmar": 0.28103447577080914,
+        "annual_turnover": 0.5199683278071955
+      },
+      "benchmark": {
+        "total_return": -0.150769337506502,
+        "cagr": -0.05319477635831238,
+        "volatility": 0.1907464070882767,
+        "sharpe": -0.202869876555073,
+        "sortino": -0.2211196574105661,
+        "max_drawdown": -0.32686540228014116,
+        "max_dd_duration_days": 1091,
+        "calmar": -0.16274214397497355,
+        "annual_turnover": null
+      },
+      "excess_cagr": 0.08798467265849219,
+      "trades": {
+        "total_trades": 3,
+        "closed_count": 1,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "avg_holding_days": 224.0
+      }
+    },
+    "top2_concentration": {
+      "closed_trades": 4,
+      "top2_pnl_share": 0.7645145233887377,
+      "cagr_without_top2_approx": 0.0374821481975276,
+      "top2_trades": [
+        {
+          "symbol": "CN_ETF:510300",
+          "entry_date": "2020-06-08",
+          "exit_date": "2021-08-05",
+          "return_pct": 0.2612088074479091,
+          "pnl": 34701.65726741309
+        },
+        {
+          "symbol": "CN_ETF:510300",
+          "entry_date": "2019-02-13",
+          "exit_date": "2020-04-09",
+          "return_pct": 0.1538602648774685,
+          "pnl": 17702.59891233087
+        }
+      ]
+    },
+    "param_perturbation": {
+      "tested": 6,
+      "median_val_sharpe": 0.201141874116489,
+      "min_val_sharpe": -0.7772006253469813,
+      "median_val_cagr": 0.017634755708150762,
+      "stability_ratio": 0.6084254913674485,
+      "details": [
+        {
+          "param": "ma_window",
+          "value": 136,
+          "val_sharpe": -0.7772006253469813,
+          "val_cagr": -0.10035542467077696
+        },
+        {
+          "param": "ma_window",
+          "value": 184,
+          "val_sharpe": 0.1905472371614617,
+          "val_cagr": 0.01620801269502259
+        },
+        {
+          "param": "slope_window",
+          "value": 51,
+          "val_sharpe": 0.3305940940515498,
+          "val_cagr": 0.035828243593227116
+        },
+        {
+          "param": "slope_window",
+          "value": 69,
+          "val_sharpe": 0.3305940940515498,
+          "val_cagr": 0.035828243593227116
+        },
+        {
+          "param": "exit_confirm",
+          "value": 7,
+          "val_sharpe": 0.18219318564459183,
+          "val_cagr": 0.015120290476320353
+        },
+        {
+          "param": "exit_confirm",
+          "value": 9,
+          "val_sharpe": 0.2117365110715163,
+          "val_cagr": 0.019061498721278936
+        }
+      ]
+    }
+  },
+  "diagnostics": {
+    "yearly_dev": [
+      {
+        "year": 2016,
+        "net": -0.017960961754872717,
+        "gross": -0.016978922716627376,
+        "benchmark": -0.022131624927198557,
+        "excess": 0.004170663172325839,
+        "max_dd": -0.019423199751068432
+      },
+      {
+        "year": 2017,
+        "net": 0.23368678918857566,
+        "gross": 0.23368678918857566,
+        "benchmark": 0.23368678918857566,
+        "excess": 0.0,
+        "max_dd": -0.06159589360709261
+      },
+      {
+        "year": 2018,
+        "net": -0.04218818789681145,
+        "gross": -0.04122941731412544,
+        "benchmark": -0.24156213797877146,
+        "excess": 0.19937395008196002,
+        "max_dd": -0.12844454566158048
+      },
+      {
+        "year": 2019,
+        "net": 0.24874111472714278,
+        "gross": 0.24998985584187006,
+        "benchmark": 0.385969126989292,
+        "excess": -0.1372280122621492,
+        "max_dd": -0.13398058252427203
+      },
+      {
+        "year": 2020,
+        "net": 0.21160595012933703,
+        "gross": 0.21403158766713326,
+        "benchmark": 0.2907714843749998,
+        "excess": -0.07916553424566275,
+        "max_dd": -0.16087577344121828
+      },
+      {
+        "year": 2021,
+        "net": -0.04199180129853364,
+        "gross": -0.04103283413266601,
+        "benchmark": -0.04026627364835955,
+        "excess": -0.0017255276501740857,
+        "max_dd": -0.17186154640950568
+      },
+      {
+        "year": 2022,
+        "net": 0.0,
+        "gross": 0.0,
+        "benchmark": -0.20138689457666736,
+        "excess": 0.20138689457666736,
+        "max_dd": 0.0
+      },
+      {
+        "year": 2023,
+        "net": -0.020076863161318403,
+        "gross": -0.01811505507955924,
+        "benchmark": -0.0975403061173683,
+        "excess": 0.0774634429560499,
+        "max_dd": -0.10392390011890607
+      },
+      {
+        "year": 2024,
+        "net": 0.13374210439673195,
+        "gross": 0.13487584650112883,
+        "benchmark": 0.17407987761584653,
+        "excess": -0.04033777321911458,
+        "max_dd": -0.12443336355394374
+      }
+    ],
+    "worst_years": [
+      {
+        "year": 2018,
+        "net": -0.04218818789681145,
+        "gross": -0.04122941731412544,
+        "benchmark": -0.24156213797877146,
+        "excess": 0.19937395008196002,
+        "max_dd": -0.12844454566158048
+      },
+      {
+        "year": 2021,
+        "net": -0.04199180129853364,
+        "gross": -0.04103283413266601,
+        "benchmark": -0.04026627364835955,
+        "excess": -0.0017255276501740857,
+        "max_dd": -0.17186154640950568
+      },
+      {
+        "year": 2023,
+        "net": -0.020076863161318403,
+        "gross": -0.01811505507955924,
+        "benchmark": -0.0975403061173683,
+        "excess": 0.0774634429560499,
+        "max_dd": -0.10392390011890607
+      }
+    ],
+    "worst_drawdown_episode": {
+      "depth": -0.23241105652992278,
+      "peak_date": "2021-02-10",
+      "trough_date": "2024-09-13",
+      "recovery_date": "2024-09-30"
+    },
+    "avg_gross_exposure": 0.6161,
+    "avg_symbol_weights": {
+      "CN_ETF:510300": 0.6161
+    },
+    "val_cost_drag_cagr": 0.0010397339398100502,
+    "margin_calls": 0
+  },
+  "holdout": null,
+  "elapsed_sec": 1.626
+}

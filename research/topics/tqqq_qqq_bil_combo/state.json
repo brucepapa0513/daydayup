@@ -1,0 +1,14 @@
+{
+  "topic": "tqqq_qqq_bil_combo",
+  "status": "interactive",
+  "pid": null,
+  "backend": "antigravity",
+  "current_round": 12,
+  "max_rounds": 12,
+  "stagnation": 1,
+  "best_score": 1.533759,
+  "best_passed_gates": true,
+  "best_target_met": false,
+  "stop_reason": "",
+  "updated_at": "2026-12-15 14:05:24"
+}

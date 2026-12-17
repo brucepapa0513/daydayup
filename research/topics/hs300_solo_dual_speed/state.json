@@ -1,0 +1,14 @@
+{
+  "topic": "hs300_solo_dual_speed",
+  "status": "interactive",
+  "pid": null,
+  "backend": "antigravity",
+  "current_round": 2,
+  "max_rounds": 12,
+  "stagnation": 0,
+  "best_score": 0.630804,
+  "best_passed_gates": true,
+  "best_target_met": false,
+  "stop_reason": "",
+  "updated_at": "2026-12-15 23:00:51"
+}
