@@ -1,0 +1,39 @@
+core/report.py
+  s_ab5c47fd8ae39e::t_098f5f8cd05b6b 1-627
+tests/test_rolling.py
+  s_ab5c47fd8ae39e::t_20f67fb2b3964d 1-84
+tests/test_viewer.py
+  s_ab5c47fd8ae39e::t_bd77e28f642e79 1-53
+viewer/app.js
+  s_ab5c47fd8ae39e::t_3c7e366b121e0e 1-1785
+viewer/explorer.css
+  s_ab5c47fd8ae39e::t_1c51a133199226 1-34
+viewer/explorer.js
+  s_ab5c47fd8ae39e::t_97cfc1b9bf0423 1-162
+viewer/index.html
+  s_ab5c47fd8ae39e::t_147d02725dcf93 1-906
+viewer/metadata.py
+  s_ab5c47fd8ae39e::t_1593d795fb6b3e 1-75
+viewer/rolling.css
+  s_ab5c47fd8ae39e::t_833af859e41e69 1-40
+viewer/rolling.js
+  s_ab5c47fd8ae39e::t_37fe6dba8ea46c 1-283
+viewer/server.py
+  s_ab5c47fd8ae39e::t_2e8863205a1188 1-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "902e0431461afcdfbb0df657f44380b9c80965e9",
+  "prompts": {},
+  "sessions": {
+    "s_ab5c47fd8ae39e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27d48-80b2-70e2-8af8-fa7b9df51679",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "bruceguo0513 <chenhui.gch@antgroup.com>"
+    }
+  }
+}
