@@ -18,14 +18,22 @@
 #hits { margin-left:auto; color:var(--accent-text); font-weight:600 }
 #ranking { overflow:auto; flex:1 }
 #ranking :is(td,th) { text-align:right; padding:9px 8px }
-#ranking :is(td,th):nth-child(-n+2) { text-align:left }
+#ranking .col-star { text-align:center; width:38px; padding-left:6px; padding-right:4px }
+#ranking :is(td,th).col-name, #ranking :is(td,th).col-symbols { text-align:left }
 #ranking button { font:inherit; border:none; background:none; padding:0; color:inherit; cursor:pointer }
 #ranking button:hover, #ranking .sorted, .sort-key { color:var(--accent-text) }
+#ranking .star-toggle { font-size:15px; line-height:1; color:var(--text-secondary); padding:2px 4px; border-radius:4px; transition:color 0.12s, transform 0.12s }
+#ranking .star-toggle:hover { color:var(--amber); transform:scale(1.12) }
+#ranking .star-toggle.starred { color:var(--amber) }
+#ranking tr.starred-row { background:rgba(240, 185, 11, 0.06) }
+#ranking tr.starred-row:hover { background:rgba(240, 185, 11, 0.12) }
+#ranking tr.starred-row td.col-star { box-shadow:inset 3px 0 0 var(--amber) }
+.star-filter-label { color:var(--amber) !important; font-weight:600 }
 #ranking .name { white-space:normal; text-align:left; min-width:185px; max-width:320px; font-weight:600; overflow-wrap:anywhere }
 #ranking .pool { white-space:normal; min-width:105px; max-width:160px; color:var(--accent-text) }
 #ranking .pool button { margin-right:6px }
 #ranking small { display:block }
-#ranking td:nth-child(4) { font-weight:600 }
+#ranking td.col-cagr { font-weight:600 }
 #ranking .empty-state { text-align:center }
 @media(max-width:700px) {
   .global-header .brand { display:none }

@@ -15,9 +15,9 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 if __package__:
-    from .metadata import save_json, signature, summarize
+    from .metadata import load_stars, save_json, save_stars, signature, summarize, sync_log_star
 else:
-    from metadata import save_json, signature, summarize
+    from metadata import load_stars, save_json, save_stars, signature, summarize, sync_log_star
 
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 VIEWER_DIR = WORKSPACE_ROOT / "viewer"
@@ -34,6 +34,7 @@ ALIASES = {
     "US:AAPL": "苹果", "US:GOOGL": "谷歌",
 }
 _lock = threading.Lock()
+_stars_lock = threading.Lock()
 _cache = None
 _report_lock = threading.Lock()
 _report_gzip_cache: OrderedDict[tuple[str, int, int], bytes] = OrderedDict()
@@ -83,6 +84,28 @@ def valid_summary(item, stamp):
             and {"is", "oos"} <= item["metrics"].keys())
 
 
+def _is_valid_exp_id(exp_id: str) -> bool:
+    return bool(exp_id) and "/" not in exp_id and ".." not in exp_id
+
+
+def update_experiment_star(exp_id: str, starred: bool | None = None) -> bool:
+    if not _is_valid_exp_id(exp_id):
+        raise ValueError("Invalid experiment id")
+    report_path = (EXPERIMENTS_DIR / exp_id / "report.json").resolve()
+    if not str(report_path).startswith(str(EXPERIMENTS_DIR.resolve())) or not report_path.exists():
+        raise FileNotFoundError(f"Experiment '{exp_id}' not found")
+    with _stars_lock:
+        stars = load_stars(EXPERIMENTS_DIR)
+        new_state = (exp_id not in stars) if starred is None else bool(starred)
+        if new_state:
+            stars.add(exp_id)
+        else:
+            stars.discard(exp_id)
+        save_stars(EXPERIMENTS_DIR, stars)
+        sync_log_star(EXPERIMENTS_DIR / "LOG.md", exp_id, new_state)
+    return new_state
+
+
 def list_experiments():
     global _cache
     path = EXPERIMENTS_DIR / ".index_cache.json"
@@ -109,6 +132,9 @@ def list_experiments():
             except OSError:
                 pass
 
+    with _stars_lock:
+        starred_ids = load_stars(EXPERIMENTS_DIR)
+
     items, symbols, markets = [], Counter(), Counter()
     for key, item in current.items():
         pool = item["symbols"]
@@ -118,6 +144,7 @@ def list_experiments():
         m = item["metrics"]["all"]
         oos = item["metrics"]["oos"]
         items.append(dict(item, id=key, name=item["name"] or key, markets=groups,
+                          starred=key in starred_ids,
                           primary_symbol=next(iter(pool), None),
                           asset_mode="multi" if len(pool) > 1 else "single",
                           has_oos=bool(oos), cagr_net=m.get("cagr"),
@@ -132,6 +159,7 @@ def list_experiments():
                          label=s.split(":")[-1] + " " + ALIASES[s] if s in ALIASES else s)
                     for s, n in sorted(symbols.items(), key=lambda pair: (-pair[1], pair[0]))],
         "markets": [dict(market=g, count=n) for g, n in markets.most_common()],
+        "starred_count": sum(1 for it in items if it["starred"]),
     }
     return {"experiments": items, "facets": facets}
 
@@ -280,6 +308,54 @@ class ViewerHandler(BaseHTTPRequestHandler):
                     cache_control="no-cache",
                     compressible=False,
                 )
+            return
+
+        self.send_error(HTTPStatus.NOT_FOUND, "Not found")
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        req_path = unquote(parsed.path)
+
+        if req_path.startswith("/api/experiments/") and req_path.endswith("/star"):
+            exp_id = req_path[len("/api/experiments/"):-len("/star")].strip("/")
+            if not _is_valid_exp_id(exp_id):
+                self._send_json({"error": "Invalid experiment id"}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            raw_len = self.headers.get("Content-Length")
+            try:
+                content_len = int(raw_len) if raw_len is not None else 0
+            except ValueError:
+                self._send_json({"error": "Invalid Content-Length"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            if content_len < 0 or content_len > 4096:
+                self._send_json({"error": "Invalid request body size"}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            raw_body = self.rfile.read(content_len) if content_len > 0 else b""
+            desired: bool | None = None
+            if raw_body.strip():
+                try:
+                    payload = json.loads(raw_body.decode("utf-8"))
+                except (UnicodeDecodeError, ValueError):
+                    self._send_json({"error": "Invalid JSON body"}, status=HTTPStatus.BAD_REQUEST)
+                    return
+                if not isinstance(payload, dict):
+                    self._send_json({"error": "JSON body must be an object"}, status=HTTPStatus.BAD_REQUEST)
+                    return
+                if "starred" in payload:
+                    if not isinstance(payload["starred"], bool):
+                        self._send_json({"error": "'starred' must be a boolean"}, status=HTTPStatus.BAD_REQUEST)
+                        return
+                    desired = payload["starred"]
+
+            try:
+                new_state = update_experiment_star(exp_id, desired)
+            except FileNotFoundError:
+                self._send_json({"error": f"Experiment '{exp_id}' not found"}, status=HTTPStatus.NOT_FOUND)
+                return
+
+            self._send_json({"id": exp_id, "starred": new_state})
             return
 
         self.send_error(HTTPStatus.NOT_FOUND, "Not found")

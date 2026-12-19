@@ -382,6 +382,57 @@ class TestBacktestCore(unittest.TestCase):
             # The new session is appended.
             self.assertAlmostEqual(float(persisted.loc["2024-01-05", "close"]), 21.0)
 
+    def test_generate_report_starred_and_preserve(self) -> None:
+        """generate_report supports starred=True/False and preserves star when starred=None."""
+        from viewer.metadata import load_stars
+
+        bars = _make_synthetic_bars([100.0, 102.0, 104.0, 106.0])
+        weights = pd.Series([1.0, 1.0, 1.0, 1.0], index=bars.index, name="US:QQQ")
+        res = run_backtest(bars, weights)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            exp_dir = Path(tmpdir)
+            log_path = exp_dir / "LOG.md"
+
+            generate_report(
+                exp_id="exp_star_test",
+                name="Star Strategy | Test",
+                hypothesis="Test starring persistence in report generation.",
+                result=res,
+                experiments_dir=exp_dir,
+                starred=True,
+            )
+            self.assertEqual(load_stars(exp_dir), {"exp_star_test"})
+            self.assertIn("| `exp_star_test` |", log_path.read_text(encoding="utf-8"))
+            self.assertIn("★ Star Strategy | Test |", log_path.read_text(encoding="utf-8"))
+
+            # Re-run with default starred=None should preserve existing star.
+            generate_report(
+                exp_id="exp_star_test",
+                name="Star Strategy | Test",
+                hypothesis="Re-run preserving star.",
+                result=res,
+                experiments_dir=exp_dir,
+            )
+            self.assertEqual(load_stars(exp_dir), {"exp_star_test"})
+            log_text = log_path.read_text(encoding="utf-8")
+            self.assertIn("★ Star Strategy | Test |", log_text)
+            self.assertNotIn("★ ★ ", log_text)
+
+            # Explicit starred=False removes star and strips ★ from LOG.md.
+            generate_report(
+                exp_id="exp_star_test",
+                name="Star Strategy | Test",
+                hypothesis="Unstar explicitly.",
+                result=res,
+                experiments_dir=exp_dir,
+                starred=False,
+            )
+            self.assertEqual(load_stars(exp_dir), set())
+            log_text = log_path.read_text(encoding="utf-8")
+            self.assertNotIn("★ Star Strategy | Test", log_text)
+            self.assertIn("Star Strategy | Test |", log_text)
+
 
 if __name__ == "__main__":
     unittest.main()

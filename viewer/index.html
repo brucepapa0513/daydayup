@@ -182,11 +182,57 @@
       background: var(--accent-soft);
     }
 
+    .exp-item.starred {
+      border-left: 3px solid var(--amber);
+    }
+
+    .exp-item-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
     .exp-item-title {
       font-weight: 600;
       font-size: 13px;
-      margin-bottom: 4px;
       word-break: break-word;
+      min-width: 0;
+    }
+
+    .star-icon-btn {
+      background: transparent;
+      border: none;
+      padding: 0 2px;
+      font-size: 14px;
+      line-height: 1.2;
+      color: var(--text-secondary);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: color 0.12s, transform 0.12s;
+    }
+
+    .star-icon-btn:hover {
+      color: var(--amber);
+      transform: scale(1.12);
+    }
+
+    .star-icon-btn.starred {
+      color: var(--amber);
+    }
+
+    .star-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .star-btn.starred {
+      border-color: var(--amber);
+      color: var(--amber);
+      background: rgba(240, 185, 11, 0.14);
+      font-weight: 600;
     }
 
     .exp-item-meta {
@@ -702,6 +748,8 @@
         <span id="limits"></span>
         <label><input type="checkbox" id="positive">跑赢基准</label>
         <label><input type="checkbox" id="hasOos">含 OOS</label>
+        <label class="star-filter-label"><input type="checkbox" id="onlyStarred">★ 仅看星标 <span id="starredCount">(0)</span></label>
+        <label><input type="checkbox" id="pinStarred">★ 星标置顶</label>
       </div>
     </section>
     <div id="ranking"><table><thead></thead><tbody></tbody></table></div>
@@ -725,6 +773,7 @@
           <div id="expTags" class="exp-tags"></div>
         </div>
         <div class="controls">
+          <button id="detailStarBtn" class="btn star-btn" type="button" title="收藏/取消星标此策略" aria-pressed="false">☆ 标星</button>
           <div class="btn-group" id="colorGroup" title="切换涨跌配色">
             <button class="btn active" data-scheme="us">美股绿涨红跌</button>
             <button class="btn" data-scheme="cn">A股红涨绿跌</button>

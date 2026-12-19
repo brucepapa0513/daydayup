@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from viewer.metadata import save_json, signature, summarize
+from viewer.metadata import load_stars, save_json, set_star, signature, summarize
 
 import numpy as np
 import pandas as pd
@@ -420,6 +420,7 @@ def _update_experiment_log(
     log_path: Path,
     report: dict[str, Any],
     conclusion: str,
+    starred: bool = False,
 ) -> None:
     header = (
         "# 实验总账 (Experiments Log)\n\n"
@@ -433,9 +434,12 @@ def _update_experiment_log(
     date_str = report["created_at"][:10]
     symbols_str = ", ".join(report["symbols"])
     safe_conclusion = (conclusion or "-").replace("|", "/").replace("\n", " ").strip()
+    display_name = report["name"]
+    if starred and not display_name.startswith("★ "):
+        display_name = f"★ {display_name}"
 
     row = (
-        f"| `{report['id']}` | {date_str} | {report['name']} | {symbols_str} | "
+        f"| `{report['id']}` | {date_str} | {display_name} | {symbols_str} | "
         f"{report['oos_start'] or '-'} | {_fmt_pct(m_all_net['cagr'])} | {_fmt_num(m_all_net['sharpe'])} | "
         f"{_fmt_pct(m_all_net['max_drawdown'])} | {oos_sharpe} | {oos_cagr} | "
         f"{report['metrics']['all']['trades']['total_trades']} | {safe_conclusion} |\n"
@@ -477,6 +481,7 @@ def generate_report(
     conclusion: str = "",
     update_log: bool = True,
     experiments_dir: Path | None = None,
+    starred: bool | None = None,
 ) -> Path:
     """Export report.json, summary.md, and optionally update experiments/LOG.md."""
     base_dir = experiments_dir or EXPERIMENTS_DIR
@@ -621,7 +626,15 @@ def generate_report(
     summary_path = exp_dir / "summary.md"
     summary_path.write_text(_build_summary_markdown(clean_report), encoding="utf-8")
 
+    if starred is not None:
+        set_star(base_dir, exp_id, bool(starred), sync_log=not update_log)
+
     if update_log:
-        _update_experiment_log(base_dir / "LOG.md", clean_report, conclusion)
+        _update_experiment_log(
+            base_dir / "LOG.md",
+            clean_report,
+            conclusion,
+            starred=(exp_id in load_stars(base_dir)),
+        )
 
     return report_path

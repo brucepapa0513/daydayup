@@ -240,8 +240,45 @@
   const shell = document.querySelector(".app-shell");
   let request = 0;
   let ids = new Set();
+  const starPending = new Set();
+
+  function renderDetailStar() {
+    const btn = $("detailStarBtn");
+    if (!btn) return;
+    const meta = expMetaById.get(state.currentId);
+    const starred = Boolean(meta && meta.starred);
+    btn.classList.toggle("starred", starred);
+    btn.setAttribute("aria-pressed", starred ? "true" : "false");
+    btn.textContent = starred ? "★ 已星标" : "☆ 标星";
+    btn.title = starred ? "取消星标此策略" : "收藏星标此策略";
+  }
+
+  async function toggleStar(expId) {
+    if (!expId || starPending.has(expId)) return;
+    starPending.add(expId);
+    const meta = expMetaById.get(expId);
+    const nextStarred = !(meta && meta.starred);
+    try {
+      const res = await fetch("/api/experiments/" + encodeURIComponent(expId) + "/star", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ starred: nextStarred }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (meta) meta.starred = Boolean(data.starred);
+      explorer.refresh();
+      if (state.currentId === expId) renderDetailStar();
+    } catch (error) {
+      $("hits").textContent = "星标更新失败 " + error.message;
+      console.error(error);
+    } finally {
+      starPending.delete(expId);
+    }
+  }
+
   const explorer = createExplorer({
-    select: selectExperiment, fmtPct, fmtNum,
+    select: selectExperiment, fmtPct, fmtNum, toggleStar,
     update(rows) {
       state.experiments = rows;
       renderSidebar();
@@ -303,6 +340,9 @@
 
   $("overview").onclick = overview;
   $("rescan").onclick = loadExperimentList;
+  $("detailStarBtn").onclick = () => {
+    if (state.currentId) toggleStar(state.currentId);
+  };
   $("collapse").onclick = () => {
     const collapsed = shell.classList.toggle("collapsed");
     $("collapse").textContent = collapsed ? "展开侧栏" : "收起侧栏";
@@ -320,11 +360,16 @@
     container.innerHTML = state.experiments
       .map((exp) => {
         const active = exp.id === state.currentId ? "active" : "";
+        const starredCls = exp.starred ? "starred" : "";
+        const starLabel = exp.starred ? "取消星标" : "标星收藏";
         const syms = explorer.escape(exp.symbols.join(", "));
         const m = explorer.metrics(exp);
         return `
-          <div class="exp-item ${active}" data-id="${explorer.escape(exp.id)}">
-            <div class="exp-item-title">${explorer.escape(exp.name)}</div>
+          <div class="exp-item ${active} ${starredCls}" data-id="${explorer.escape(exp.id)}">
+            <div class="exp-item-head">
+              <div class="exp-item-title">${explorer.escape(exp.name)}</div>
+              <button type="button" class="star-icon-btn ${starredCls}" data-star="${explorer.escape(exp.id)}" title="${starLabel}" aria-label="${starLabel}" aria-pressed="${exp.starred ? "true" : "false"}">${exp.starred ? "★" : "☆"}</button>
+            </div>
             <div class="sort-key">${explorer.summary(exp)}</div>
             <div class="exp-item-meta">
               <span>${syms || "-"}</span>
@@ -350,7 +395,15 @@
       .join("");
 
     container.querySelectorAll(".exp-item").forEach((el) => {
-      el.addEventListener("click", () => selectExperiment(el.dataset.id));
+      el.addEventListener("click", (event) => {
+        const starBtn = event.target.closest(".star-icon-btn");
+        if (starBtn) {
+          event.stopPropagation();
+          toggleStar(el.dataset.id);
+          return;
+        }
+        selectExperiment(el.dataset.id);
+      });
     });
   }
 
@@ -440,6 +493,7 @@
       tags.splice(1, 0, `定投: ${fmtNum(r.dca.contribution, 0)} ${r.dca.currency || "CNY"}/美股交易日`);
     }
     $("expTags").innerHTML = tags.map((t) => `<span class="tag">${t}</span>`).join("");
+    renderDetailStar();
   }
 
   function computeNavMetricsJS(dates, vals, timestamps = null) {

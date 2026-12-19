@@ -1,7 +1,8 @@
-function createExplorer({ select, update, fmtPct, fmtNum }) {
+function createExplorer({ select, update, fmtPct, fmtNum, toggleStar }) {
   const $ = id => document.getElementById(id);
   const escape = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
   const columns = {
+    starred:"★",
     name:"实验名称", symbols:"标的池", years:"跨度 / OOS", cagr:"净年化",
     return5:"近5年", return10:"近10年", excess_cagr:"超额年化",
     max_drawdown:"最大回撤", dd_improvement:"回撤改善", sharpe:"夏普", oos_sharpe_net:"OOS 夏普",
@@ -13,7 +14,7 @@ function createExplorer({ select, update, fmtPct, fmtNum }) {
   };
   const limits = {cagr:"年化 ≥ %", max_drawdown:"回撤幅度 ≤ %", sharpe:"夏普 ≥", calmar:"Calmar ≥", years:"跨度 ≥ 年"};
   const scopes = {all:"全样本", is:"IS", oos:"OOS"};
-  const defaults = {sort:"created_at", direction:-1, scope:"all", selected:[], match:"any"};
+  const defaults = {sort:"created_at", direction:-1, scope:"all", selected:[], match:"any", onlyStarred:false, pinStarred:false};
   const storage = "daydayup.explorer.v1";
   let prefs = {...defaults};
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(storage))); } catch {}
@@ -40,8 +41,9 @@ function createExplorer({ select, update, fmtPct, fmtNum }) {
   }
 
   function matches(row, words) {
-    const {market, mode, selected, match, positive, hasOos} = prefs;
+    const {market, mode, selected, match, positive, hasOos, onlyStarred} = prefs;
     if (market && !row.markets.includes(market) || mode && mode !== row.asset_mode) return false;
+    if (onlyStarred && !row.starred) return false;
     if (hasOos && !row.has_oos || positive && !(value(row,"excess_cagr") > 0)) return false;
     if (selected.length && !(match === "primary" ? selected.includes(row.primary_symbol)
         : selected[match === "every" ? "every" : "some"](s => row.symbols.includes(s)))) return false;
@@ -57,12 +59,22 @@ function createExplorer({ select, update, fmtPct, fmtNum }) {
   }
 
   function compare(a,b) {
+    if (prefs.sort === "starred") {
+      const diff = Number(!!a.starred) - Number(!!b.starred);
+      if (diff !== 0) return prefs.direction * diff;
+      const ca = a.created_at || "", cb = b.created_at || "";
+      return cb.localeCompare(ca, "zh-CN") || (b.id || "").localeCompare(a.id || "");
+    }
+    if (prefs.pinStarred && Boolean(a.starred) !== Boolean(b.starred)) {
+      return a.starred ? -1 : 1;
+    }
     const x = value(a,prefs.sort), y = value(b,prefs.sort);
     if (x == null || y == null) return Number(x == null) - Number(y == null);
     return prefs.direction * (typeof x === "string" ? x.localeCompare(y,"zh-CN") : x-y);
   }
 
   function format(row,key) {
+    if (key === "starred") return row.starred ? "★ 已星标" : "未星标";
     const n = value(row,key);
     if (n == null) return "—";
     if (key === "years") return n.toFixed(1) + " 年";
@@ -74,9 +86,13 @@ function createExplorer({ select, update, fmtPct, fmtNum }) {
   }
 
   function cell(row,key) {
+    if (key === "starred") {
+      const label = row.starred ? "取消星标" : "标星收藏";
+      return `<td class="col-star"><button type="button" class="star-toggle${row.starred ? " starred" : ""}" data-star="${escape(row.id)}" aria-pressed="${row.starred ? "true" : "false"}" aria-label="${label}" title="${label}">${row.starred ? "★" : "☆"}</button></td>`;
+    }
     const text = format(row,key);
-    if (key === "name") return `<td><button class="name" title="${escape(row.hypothesis)}">${text}</button></td>`;
-    if (key === "symbols") return '<td class="pool">' + row.symbols.map(s =>
+    if (key === "name") return `<td class="col-name"><button class="name" title="${escape(row.hypothesis)}">${text}</button></td>`;
+    if (key === "symbols") return '<td class="pool col-symbols">' + row.symbols.map(s =>
       `<button data-symbol="${escape(s)}" title="${escape(labels.get(s))}">${escape(s.split(":").pop())}</button>`).join("") + "</td>";
     if (key === "years") return `<td title="${escape(row.start)} 至 ${escape(row.end)}">${text}<small>${escape(row.oos_start || "无 OOS")}</small></td>`;
     if (trailing[key]) {
@@ -89,8 +105,9 @@ function createExplorer({ select, update, fmtPct, fmtNum }) {
     }
     const n = value(row,key);
     const color = ["cagr","excess_cagr","dd_improvement"].includes(key) && n ? (n>0?"pos":"neg") : "";
+    const cls = key === "cagr" ? (color ? `col-cagr ${color}` : "col-cagr") : color;
     const hint = ["excess_cagr","dd_improvement"].includes(key) ? row.benchmark_name + " · 单位为百分点" : "";
-    return `<td class="${color}" title="${escape(hint)}">${text}</td>`;
+    return `<td class="${cls}" title="${escape(hint)}">${text}</td>`;
   }
 
   function render() {
@@ -100,7 +117,10 @@ function createExplorer({ select, update, fmtPct, fmtNum }) {
     for (const el of $("scopes").children) el.classList.toggle("active",prefs.scope === el.dataset.scope);
     const words = prefs.query.trim().toLowerCase().split(/\s+/);
     const rows = items.filter(row => matches(row, words)).sort(compare);
-    $("hits").textContent = `命中 ${rows.length} / ${items.length}`;
+    const starredTotal = items.filter(r => r.starred).length;
+    const starredCountEl = $("starredCount");
+    if (starredCountEl) starredCountEl.textContent = `(${starredTotal})`;
+    $("hits").textContent = starredTotal ? `命中 ${rows.length} / ${items.length} · ★ ${starredTotal}` : `命中 ${rows.length} / ${items.length}`;
     $("overview").textContent = `实验排选台 (${rows.length})`;
     function sortButton(key,label) {
       const active = key === prefs.sort;
@@ -108,13 +128,15 @@ function createExplorer({ select, update, fmtPct, fmtNum }) {
       return `<button class="${active?"sorted":""}" data-sort="${key}">${label}${arrow}</button>`;
     }
     $("ranking").querySelector("thead").innerHTML = "<tr>" + Object.entries(columns).map(([key,label]) => {
-      if (!trailing[key]) return `<th>${sortButton(key,label)}</th>`;
+      if (key === "starred") return `<th class="col-star" title="按星标排序">${sortButton(key,label)}</th>`;
+      const thCls = key === "name" ? ' class="col-name"' : key === "symbols" ? ' class="col-symbols"' : "";
+      if (!trailing[key]) return `<th${thCls}>${sortButton(key,label)}</th>`;
       const [years] = trailing[key];
       return `<th title="从每份报告末日回溯完整 ${years} 年，扣费后收益，不随样本口径切换">
         ${sortButton(key,label+"累计")}<small>${sortButton("annual"+years,label+"年化")}</small></th>`;
     }).join("") + "</tr>";
     $("ranking").querySelector("tbody").innerHTML = rows.map(row =>
-      `<tr class="clickable-row" data-id="${escape(row.id)}">${Object.keys(columns).map(k => cell(row,k)).join("")}</tr>`
+      `<tr class="clickable-row${row.starred ? " starred-row" : ""}" data-id="${escape(row.id)}">${Object.keys(columns).map(k => cell(row,k)).join("")}</tr>`
     ).join("") || `<tr><td class="empty-state" colspan="${Object.keys(columns).length}">没有匹配的实验</td></tr>`;
     update(rows);
   }
@@ -122,7 +144,12 @@ function createExplorer({ select, update, fmtPct, fmtNum }) {
   $("filters").oninput = render;
   $("resetFilters").onclick = () => { prefs = {...defaults}; restore(); };
   $("explorer").addEventListener("click", event => {
-    const {symbol,sort,scope} = event.target.closest("button")?.dataset || {};
+    const {star,symbol,sort,scope} = event.target.closest("button")?.dataset || {};
+    if (star) {
+      event.stopPropagation();
+      if (toggleStar) toggleStar(star);
+      return;
+    }
     if (symbol) {
       prefs.selected = prefs.selected.includes(symbol) ? prefs.selected.filter(s => s !== symbol) : [...prefs.selected,symbol];
     } else if (sort) {
@@ -139,8 +166,10 @@ function createExplorer({ select, update, fmtPct, fmtNum }) {
 
   return {
     escape,
+    refresh: render,
     summary(row) {
       const key = prefs.sort;
+      if (key === "starred") return row.starred ? "★ 已星标" : "未星标";
       if (trailing[key]) {
         const [years, metric] = trailing[key];
         return `近${years}年${metric === "cagr" ? "年化" : "累计"} ${format(row,key)}`;

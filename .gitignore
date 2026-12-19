@@ -8,3 +8,4 @@ data/*.parquet
 experiments/.index_cache.json
 experiments
 .agents/
+.tmp/

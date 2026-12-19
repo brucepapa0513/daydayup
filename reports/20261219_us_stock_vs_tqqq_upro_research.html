@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>美股十年复利突围研究 · TQQQ / UPRO 策略基准 vs 三重视角</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-root: #0d1117;
+      --bg-panel: #161b22;
+      --bg-elevated: #1c222b;
+      --bg-hover: #222935;
+      --border: #2a323d;
+      --border-hover: #485364;
+      --text-primary: #e6edf3;
+      --text-secondary: #8b949e;
+      --text-muted: #6e7681;
+      --accent: #388bfd;
+      --accent-text: #79c0ff;
+      --accent-soft: rgba(56, 139, 253, 0.14);
+      --green: #26a69a;
+      --green-soft: rgba(38, 166, 154, 0.14);
+      --red: #ef5350;
+      --red-soft: rgba(239, 83, 80, 0.14);
+      --amber: #f0b90b;
+      --amber-soft: rgba(240, 185, 11, 0.14);
+      --purple: #a371f7;
+      --purple-soft: rgba(163, 113, 247, 0.14);
+      --bar-track: #212834;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-root: #f4f6f9;
+      --bg-panel: #ffffff;
+      --bg-elevated: #f0f3f7;
+      --bg-hover: #e6ebf2;
+      --border: #d0d7de;
+      --border-hover: #9aa4b2;
+      --text-primary: #1f2328;
+      --text-secondary: #57606a;
+      --text-muted: #6e7781;
+      --accent: #0969da;
+      --accent-text: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.10);
+      --green: #089981;
+      --green-soft: rgba(8, 153, 129, 0.11);
+      --red: #d9303e;
+      --red-soft: rgba(217, 48, 62, 0.10);
+      --amber: #b07d00;
+      --amber-soft: rgba(176, 125, 0, 0.11);
+      --purple: #6e40c9;
+      --purple-soft: rgba(110, 64, 201, 0.10);
+      --bar-track: #e1e6ed;
+      --shadow: 0 4px 16px rgba(31, 35, 40, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg-root);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    /* Sticky Header */
+    .top-nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      white-space: nowrap;
+      letter-spacing: 0.2px;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .nav-links::-webkit-scrollbar {
+      display: none;
+    }
+
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 6px;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .nav-links a:hover,
+    .nav-links a.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .data-pill {
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .theme-btn {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .theme-btn:hover {
+      border-color: var(--border-hover);
+      background: var(--bg-hover);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    /* Hero */
+    .hero {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 30px;
+      margin-bottom: 24px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--green), var(--amber));
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 26px;
+      line-height: 1.3;
+      letter-spacing: -0.2px;
+    }
+
+    .hero-sub {
+      margin: 0;
+      color: var(--text-secondary);
+      max-width: 920px;
+      font-size: 14px;
+    }
+
+    .hero-sub strong {
+      color: var(--text-primary);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 22px;
+    }
+
+    .kpi-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi-card.accent { border-top: 2px solid var(--accent); }
+    .kpi-card.green  { border-top: 2px solid var(--green); }
+    .kpi-card.amber  { border-top: 2px solid var(--amber); }
+    .kpi-card.purple { border-top: 2px solid var(--purple); }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.4px;
+      line-height: 1.2;
+    }
+
+    .kpi-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .kpi-meta strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* Section */
+    .section {
+      margin-top: 34px;
+      scroll-margin-top: 72px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .section-num {
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      padding: 2px 7px;
+      border-radius: 5px;
+      letter-spacing: 0.5px;
+    }
+
+    .section-desc {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* Cards */
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 16px;
+    }
+
+    .panel-title {
+      margin: 0 0 4px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .panel-sub {
+      margin: 0 0 16px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Scarcity Stacked Bars */
+    .stack-group {
+      margin-bottom: 18px;
+    }
+
+    .stack-group:last-of-type {
+      margin-bottom: 12px;
+    }
+
+    .stack-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+
+    .stack-label-row strong {
+      font-weight: 600;
+    }
+
+    .stack-label-row span {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stack-bar {
+      height: 28px;
+      background: var(--bar-track);
+      border-radius: 7px;
+      overflow: hidden;
+      display: flex;
+      border: 1px solid var(--border);
+    }
+
+    .stack-seg {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      transition: filter 0.15s;
+    }
+
+    .stack-seg:hover {
+      filter: brightness(1.12);
+    }
+
+    .seg-tqqq { background: var(--green); }
+    .seg-upro { background: var(--accent); }
+    .seg-rest { background: transparent; color: var(--text-secondary); font-weight: 500; }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 8px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    /* Strategy Benchmark Cards */
+    .bench-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .bench-item {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 13px;
+    }
+
+    .bench-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .bench-stats {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bench-cagr {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .bench-detail {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Horizontal Benchmark Bar Chart */
+    .chart-wrap {
+      position: relative;
+    }
+
+    .chart-axis-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 56px;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .axis-labels {
+      position: relative;
+      height: 18px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .axis-labels span {
+      position: absolute;
+      transform: translateX(-50%);
+      white-space: nowrap;
+    }
+
+    .axis-labels span.ref-upro {
+      color: var(--accent-text);
+      font-weight: 700;
+    }
+
+    .axis-labels span.ref-tqqq {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .chart-body {
+      position: relative;
+    }
+
+    .chart-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 56px;
+      gap: 10px;
+      align-items: center;
+      padding: 4px 0;
+      border-radius: 5px;
+      transition: background 0.12s;
+    }
+
+    .chart-row:hover {
+      background: var(--bg-hover);
+    }
+
+    .chart-label {
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding-left: 4px;
+    }
+
+    .chart-label small {
+      color: var(--text-secondary);
+      font-weight: 400;
+      margin-left: 4px;
+    }
+
+    .chart-track {
+      position: relative;
+      height: 16px;
+      background: var(--bar-track);
+      border-radius: 4px;
+      overflow: visible;
+    }
+
+    .chart-ref-line {
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 1px;
+      border-left: 1.5px dashed;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .chart-ref-line.upro { border-color: var(--accent); opacity: 0.75; }
+    .chart-ref-line.tqqq { border-color: var(--green); opacity: 0.85; }
+
+    .chart-bar {
+      position: relative;
+      height: 100%;
+      border-radius: 4px;
+      z-index: 1;
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .chart-val {
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      padding-right: 4px;
+    }
+
+    .chart-tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hover);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 12px;
+      box-shadow: var(--shadow);
+      z-index: 90;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.12s, transform 0.12s;
+      max-width: 240px;
+    }
+
+    .chart-tooltip.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Table Controls */
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill-btn {
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .pill-btn:hover {
+      border-color: var(--border-hover);
+      color: var(--text-primary);
+    }
+
+    .pill-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    .controls-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .input-ctrl,
+    .select-ctrl {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .input-ctrl:focus,
+    .select-ctrl:focus {
+      border-color: var(--accent);
+    }
+
+    .input-ctrl {
+      width: 210px;
+    }
+
+    .count-note {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Data Table */
+    .table-scroll {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      min-width: 760px;
+    }
+
+    thead th {
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 12px;
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    thead th.sortable {
+      cursor: pointer;
+    }
+
+    thead th.sortable:hover {
+      color: var(--text-primary);
+    }
+
+    thead th.num,
+    tbody td.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sort-arrow {
+      margin-left: 4px;
+      font-size: 10px;
+      opacity: 0.45;
+    }
+
+    thead th.sorted .sort-arrow {
+      opacity: 1;
+      color: var(--accent-text);
+    }
+
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: background 0.12s;
+    }
+
+    tbody tr:last-child {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: var(--bg-hover);
+    }
+
+    tbody td {
+      padding: 9px 12px;
+      vertical-align: middle;
+    }
+
+    .ticker-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 700;
+      font-size: 12.5px;
+      color: var(--accent-text);
+    }
+
+    .stock-name {
+      font-weight: 500;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge-tqqq { background: var(--green-soft); color: var(--green); }
+    .badge-upro { background: var(--accent-soft); color: var(--accent-text); }
+    .badge-mid  { background: var(--amber-soft); color: var(--amber); }
+    .badge-sector {
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .cagr-cell {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .mini-bar-track {
+      width: 84px;
+      height: 7px;
+      background: var(--bar-track);
+      border-radius: 999px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .mini-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    .pos { color: var(--green); font-weight: 600; }
+    .neg { color: var(--red); font-weight: 600; }
+    .muted { color: var(--text-muted); }
+
+    .footnote {
+      margin-top: 12px;
+      padding: 10px 14px;
+      background: var(--bg-elevated);
+      border-left: 3px solid var(--border-hover);
+      border-radius: 0 7px 7px 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* 3-Lens Framework */
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .lens-grid.single {
+      grid-template-columns: 1fr;
+    }
+
+    .lens-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .lens-card.tech   { border-top: 3px solid var(--accent); }
+    .lens-card.policy { border-top: 3px solid var(--amber); }
+    .lens-card.macro  { border-top: 3px solid var(--purple); }
+
+    .lens-card.hidden {
+      display: none;
+    }
+
+    .lens-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .lens-head h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .lens-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .lens-card.tech   .lens-tag { background: var(--accent-soft); color: var(--accent-text); }
+    .lens-card.policy .lens-tag { background: var(--amber-soft); color: var(--amber); }
+    .lens-card.macro  .lens-tag { background: var(--purple-soft); color: var(--purple); }
+
+    .lens-lead {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .pillar-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .lens-grid.single .pillar-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .pillar-item {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 13px 14px;
+    }
+
+    .pillar-item h4 {
+      margin: 0 0 5px;
+      font-size: 13.5px;
+      color: var(--text-primary);
+    }
+
+    .pillar-item p {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .ticker-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .tk-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-primary);
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 5px;
+      text-decoration: none;
+      cursor: pointer;
+      transition: border-color 0.12s, color 0.12s;
+    }
+
+    .tk-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+
+    /* Callout Warning */
+    .warning-strip {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      background: var(--red-soft);
+      border: 1px solid color-mix(in srgb, var(--red) 35%, transparent);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+
+    .warning-icon {
+      font-weight: 700;
+      color: var(--red);
+      flex-shrink: 0;
+    }
+
+    /* Resonance & Strategy Cards */
+    .strategy-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .strategy-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+
+    .strategy-card h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .strategy-card p,
+    .strategy-card li {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin: 0 0 6px;
+    }
+
+    .strategy-card ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+
+    .strategy-card strong {
+      color: var(--text-primary);
+    }
+
+    /* Footer */
+    .footer {
+      margin-top: 40px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .grid-2,
+      .lens-grid,
+      .strategy-grid {
+        grid-template-columns: 1fr;
+      }
+      .lens-grid.single .pillar-list {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .nav-inner {
+        padding: 0 14px;
+      }
+      .data-pill {
+        display: none;
+      }
+      .container {
+        padding: 18px 14px 48px;
+      }
+      .hero {
+        padding: 20px 18px;
+      }
+      .hero h1 {
+        font-size: 21px;
+      }
+      .kpi-grid,
+      .bench-list {
+        grid-template-columns: 1fr;
+      }
+      .input-ctrl {
+        width: 100%;
+      }
+      .controls-right {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-nav">
+    <div class="nav-inner">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>DayDayUp · 美股十年研究</span>
+      </div>
+      <nav class="nav-links" id="navLinks">
+        <a href="#scarcity">稀缺度与基准</a>
+        <a href="#winners">十年赢家榜单</a>
+        <a href="#framework">三重视角框架</a>
+        <a href="#leaders">新生代龙头</a>
+        <a href="#resonance">三重共振与策略</a>
+      </nav>
+      <div class="nav-actions">
+        <span class="data-pill">Wind 截至 2026-12-18</span>
+        <button class="theme-btn" id="themeToggle" type="button">浅色模式</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-eyebrow">QUANT &amp; MACRO RESEARCH REPORT · 2016-12 ~ 2026-12</div>
+      <h1>美股十年复利突围研究：TQQQ / UPRO 策略基准 vs 产业·经济·技术三重视角</h1>
+      <p class="hero-sub">
+        以本工作区日频趋势择时策略（<strong>TQQQ 策略年化 ~30%</strong>、<strong>UPRO 策略年化 ~20%</strong>）为标尺，基于万得 Wind 美股在市且上市满 10 年标的历史复权数据，衡量个股长持跑赢杠杆 ETF 策略的真实稀缺度，并进一步从<strong>技术革命、产业政策、经济政策</strong>三重视角拆解未来最可能脱颖而出的“三重共振”公司画像。
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi-card green">
+          <span class="kpi-label">全美股跑赢 30%（TQQQ 线）</span>
+          <span class="kpi-value">63 只</span>
+          <span class="kpi-meta">其中市值 &gt; $50B 主流巨头仅 <strong>20 只</strong></span>
+        </div>
+        <div class="kpi-card accent">
+          <span class="kpi-label">标普 500 跑赢概率</span>
+          <span class="kpi-value">3.6% / 14.2%</span>
+          <span class="kpi-meta">&gt;30% 仅 <strong>18 只</strong> · &gt;20% 共 <strong>71 只</strong></span>
+        </div>
+        <div class="kpi-card amber">
+          <span class="kpi-label">纳斯达克 100 跑赢概率</span>
+          <span class="kpi-value">15.0% / 30.0%</span>
+          <span class="kpi-meta">&gt;30% 共 <strong>15 只</strong> · &gt;20% 共 <strong>30 只</strong></span>
+        </div>
+        <div class="kpi-card purple">
+          <span class="kpi-label">美股七巨头 (Mag 7)</span>
+          <span class="kpi-value">仅 2 / 7</span>
+          <span class="kpi-meta">仅 <strong>NVDA、TSLA</strong> &gt;30%；Meta <strong>&lt;20%</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Scarcity & Benchmarks -->
+    <section class="section" id="scarcity">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title"><span class="section-num">01</span> 稀缺度分布 &amp; 知名大盘股对照</h2>
+          <p class="section-desc">长期稳住 20%~30% 的策略年化，在概率上已经跑赢美股绝大多数顶级蓝筹公司。</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- Left: Stacked distribution + workspace benchmarks -->
+        <div class="panel">
+          <h3 class="panel-title">宽基成分股 10 年年化收益分布</h3>
+          <p class="panel-sub">统计范围：在市且上市满 10 年成分股（按标普 500 = 500 只、纳指 100 = 100 只测算占比）</p>
+
+          <div class="stack-group">
+            <div class="stack-label-row">
+              <strong>标普 500 成分股</strong>
+              <span>&gt;30%: 18 只 · 20%~30%: 53 只 · &lt;20%: 429 只</span>
+            </div>
+            <div class="stack-bar">
+              <div class="stack-seg seg-tqqq" style="width: 3.6%" title="标普500 >30%：18 只 (3.6%)">3.6%</div>
+              <div class="stack-seg seg-upro" style="width: 10.6%" title="标普500 20%~30%：53 只 (10.6%)">10.6%</div>
+              <div class="stack-seg seg-rest" style="width: 85.8%" title="标普500 其余/未满10年：429 只 (85.8%)">85.8%</div>
+            </div>
+          </div>
+
+          <div class="stack-group">
+            <div class="stack-label-row">
+              <strong>纳斯达克 100 成分股</strong>
+              <span>&gt;30%: 15 只 · 20%~30%: 15 只 · &lt;20%: 70 只</span>
+            </div>
+            <div class="stack-bar">
+              <div class="stack-seg seg-tqqq" style="width: 15%" title="纳指100 >30%：15 只 (15.0%)">15%</div>
+              <div class="stack-seg seg-upro" style="width: 15%" title="纳指100 20%~30%：15 只 (15.0%)">15%</div>
+              <div class="stack-seg seg-rest" style="width: 70%" title="纳指100 其余/未满10年：70 只 (70.0%)">70.0%</div>
+            </div>
+          </div>
+
+          <div class="legend-row">
+            <span class="legend-item"><i class="legend-swatch seg-tqqq"></i>跑赢 TQQQ 策略 (&gt;30%)</span>
+            <span class="legend-item"><i class="legend-swatch seg-upro"></i>跑赢 UPRO 策略 (20%~30%)</span>
+            <span class="legend-item"><i class="legend-swatch" style="background: var(--bar-track); border:1px solid var(--border);"></i>低于 20% 或未满 10 年</span>
+          </div>
+
+          <div style="margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border);">
+            <h3 class="panel-title">本工作区回测策略基准（Net 扣费口径）</h3>
+            <p class="panel-sub" style="margin-bottom: 10px;">来自 <code>experiments/LOG.md</code>（2012 至今，OOS 起点 2022-01-01，双边合计摩擦 10 bps/边）</p>
+            <div class="bench-list">
+              <div class="bench-item">
+                <div class="bench-name">TQQQ · R3 + 短债(3%)</div>
+                <div class="bench-stats">
+                  <span class="bench-cagr pos">+32.53%</span>
+                  <span class="bench-detail">MDD -29.40% · Sharpe 1.15</span>
+                </div>
+                <div class="bench-detail">OOS(2022+) 年化 <strong>+35.26%</strong> / MDD -23.74%</div>
+              </div>
+              <div class="bench-item">
+                <div class="bench-name">TQQQ · R0 + 短债(3%)</div>
+                <div class="bench-stats">
+                  <span class="bench-cagr pos">+29.24%</span>
+                  <span class="bench-detail">MDD -32.15% · Sharpe 1.13</span>
+                </div>
+                <div class="bench-detail">OOS(2022+) 年化 <strong>+43.75%</strong> / MDD -23.60%</div>
+              </div>
+              <div class="bench-item">
+                <div class="bench-name">UPRO优化 · SPY MA200</div>
+                <div class="bench-stats">
+                  <span class="bench-cagr" style="color: var(--accent-text);">+19.23%</span>
+                  <span class="bench-detail">MDD -35.31% · Sharpe 0.86</span>
+                </div>
+                <div class="bench-detail">OOS(2022+) 年化 <strong>+20.15%</strong> / MDD -32.71%</div>
+              </div>
+              <div class="bench-item">
+                <div class="bench-name">SPY Buy &amp; Hold 基准</div>
+                <div class="bench-stats">
+                  <span class="bench-cagr" style="color: var(--text-primary);">+14.13%</span>
+                  <span class="bench-detail">MDD -33.72% · Sharpe 0.88</span>
+                </div>
+                <div class="bench-detail">OOS(2022+) 年化 <strong>+10.26%</strong> / MDD -24.50%</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Famous mega-caps horizontal bar chart -->
+        <div class="panel">
+          <h3 class="panel-title">知名超级大盘股近 10 年年化收益对照</h3>
+          <p class="panel-sub">虚线标尺：蓝色 <strong>20%（UPRO 策略线）</strong> · 绿色 <strong>30%（TQQQ 策略线）</strong> · 悬停查看详情</p>
+          <div class="chart-wrap">
+            <div class="chart-axis-row">
+              <div></div>
+              <div class="axis-labels" id="chartAxis"></div>
+              <div></div>
+            </div>
+            <div class="chart-body" id="megaCapChart"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive 10Y Winners Table -->
+    <section class="section" id="winners">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title"><span class="section-num">02</span> 过去 10 年跑赢榜单（可筛选 / 搜索 / 排序）</h2>
+          <p class="section-desc">完整收录美股市值 &gt; $50B 且近 10 年年化 &gt; 20% 的 61 只股票（60 家公司），以及 14 只市值 $10B~$50B 且年化 &gt; 30% 的中盘黑马。</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="controls-bar">
+          <div class="filter-pills" id="tierFilters">
+            <button class="pill-btn active" type="button" data-tier="all_large">全部大盘 (&gt;20%, &gt;$50B)</button>
+            <button class="pill-btn" type="button" data-tier="tqqq">跑赢 TQQQ (&gt;30%, &gt;$50B)</button>
+            <button class="pill-btn" type="button" data-tier="upro">跑赢 UPRO (20%~30%, &gt;$50B)</button>
+            <button class="pill-btn" type="button" data-tier="mid_dark">中盘黑马 ($10B~$50B &amp; &gt;30%)</button>
+          </div>
+          <div class="controls-right">
+            <select class="select-ctrl" id="sectorFilter" aria-label="行业筛选">
+              <option value="all">全部行业</option>
+              <option value="半导体与硬件">半导体与硬件</option>
+              <option value="软件与网安">软件与网安</option>
+              <option value="医药与生物">医药与生物</option>
+              <option value="工业与能源基建">工业与能源基建</option>
+              <option value="消费与金融">消费与金融</option>
+              <option value="材料与资源">材料与资源</option>
+            </select>
+            <input class="input-ctrl" id="searchInput" type="search" placeholder="搜索代码或中英文简称..." aria-label="搜索股票" />
+          </div>
+        </div>
+
+        <div class="count-note">
+          <span id="tableCount">共显示 61 只标的</span>
+          <span>点击表头 <strong>近10年年化 / 最新总市值 / 上市日期</strong> 可切换排序</span>
+        </div>
+
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 52px;">#</th>
+                <th>Wind 代码</th>
+                <th>证券简称</th>
+                <th>档位</th>
+                <th>核心板块</th>
+                <th class="num sortable sorted" data-sort="cagr10">近 10 年年化<span class="sort-arrow">▼</span></th>
+                <th class="num sortable" data-sort="mcapB">最新总市值<span class="sort-arrow">↕</span></th>
+                <th class="num sortable" data-sort="ipo">上市日期<span class="sort-arrow">↕</span></th>
+              </tr>
+            </thead>
+            <tbody id="winnersBody"></tbody>
+          </table>
+        </div>
+
+        <div class="footnote">
+          <strong>数据口径说明：</strong>市值单位已按 Wind 返回的美元值换算为亿美元（B）/ 万亿美元（T）便于阅读。近几年新上市标的（如 <code>PLTR</code>、<code>APP</code>、<code>GEV</code>、<code>CEG</code>、<code>CRWD</code> 等）因上市未满 10 年不纳入本表，详见下方「04 新生代龙头」。全美股 &gt;30% 原始筛选共 63 只，其中剔除了曾退市重组再上市或极低流动性 B 类股的特殊口径标的：<code>TLN.O</code>（157.79%）、<code>MOG_B.N</code>（63.94%）、<code>WSO_B.N</code>（55.64%）、<code>BIO_B.N</code>（51.25%）、<code>SENEB.O</code>（44.80%）。注：<code>GOOG.O</code> 与 <code>GOOGL.O</code> 属同一家公司，因此市值 &gt;$50B 且 &gt;20% 的 61 只股票对应 60 家公司。
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: 3-Lens Framework -->
+    <section class="section" id="framework">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title"><span class="section-num">03</span> 三重视角研究框架：谁能脱颖而出？</h2>
+          <p class="section-desc">未来 5~10 年能走出 20%~30%+ 复利的公司，极少只靠单一故事，而是踩中技术、产业与经济政策的交集。</p>
+        </div>
+        <div class="filter-pills" id="lensFilters">
+          <button class="pill-btn active" type="button" data-lens="all">全部展开</button>
+          <button class="pill-btn" type="button" data-lens="tech">技术革命</button>
+          <button class="pill-btn" type="button" data-lens="policy">产业政策</button>
+          <button class="pill-btn" type="button" data-lens="macro">经济政策</button>
+        </div>
+      </div>
+
+      <div class="lens-grid" id="lensGrid">
+        <!-- Tech Revolution -->
+        <article class="lens-card tech" data-lens="tech">
+          <div class="lens-head">
+            <h3>技术革命视角</h3>
+            <span class="lens-tag">供给爆发</span>
+          </div>
+          <p class="lens-lead">超额回报沿「算力/硬件基建 → 瓶颈配套 → 软件变现 → 物理世界改造」依次传导。</p>
+          <div class="pillar-list">
+            <div class="pillar-item">
+              <h4>① AI 硬件新瓶颈（存储 / 互联 / IP / 设备）</h4>
+              <p>算力集群扩张后，瓶颈从单押 GPU 转向带宽、存储墙、功耗墙与架构授权。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">NVDA</span>
+                <span class="tk-chip">AVGO</span>
+                <span class="tk-chip">AMD</span>
+                <span class="tk-chip">ANET</span>
+                <span class="tk-chip">MU</span>
+                <span class="tk-chip">STX</span>
+                <span class="tk-chip">WDC</span>
+                <span class="tk-chip">LITE</span>
+                <span class="tk-chip">COHR</span>
+                <span class="tk-chip">ARM</span>
+                <span class="tk-chip">TSM</span>
+                <span class="tk-chip">ASML</span>
+                <span class="tk-chip">KLAC</span>
+                <span class="tk-chip">LRCX</span>
+              </div>
+            </div>
+            <div class="pillar-item">
+              <h4>② 网络安全与边缘推理</h4>
+              <p>AI Agent 大规模接入内网后攻击面指数级放大，安全支出成为不可压缩的“刚性税”。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">CRWD</span>
+                <span class="tk-chip">NET</span>
+                <span class="tk-chip">PANW</span>
+                <span class="tk-chip">FTNT</span>
+              </div>
+            </div>
+            <div class="pillar-item">
+              <h4>③ AI 软件变现与工作流嵌入</h4>
+              <p>掌握私有数据本体、核心业务流程或分发闭环的平台，而非同质化“套壳应用”。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">PLTR</span>
+                <span class="tk-chip">APP</span>
+                <span class="tk-chip">SHOP</span>
+                <span class="tk-chip">MSFT</span>
+                <span class="tk-chip">GOOGL</span>
+                <span class="tk-chip">AMZN</span>
+              </div>
+            </div>
+            <div class="pillar-item">
+              <h4>④ 物理世界 AI、航天与生命科学</h4>
+              <p>自动驾驶、手术机器人、商业发射基础设施以及 GLP-1 与精准基因检测平台。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">TSLA</span>
+                <span class="tk-chip">ISRG</span>
+                <span class="tk-chip">RKLB</span>
+                <span class="tk-chip">LLY</span>
+                <span class="tk-chip">NTRA</span>
+                <span class="tk-chip">ONC</span>
+                <span class="tk-chip">VRTX</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Industrial Policy -->
+        <article class="lens-card policy" data-lens="policy">
+          <div class="lens-head">
+            <h3>产业政策视角</h3>
+            <span class="lens-tag">需求托底</span>
+          </div>
+          <p class="lens-lead">效率让位于「安全、能源自主与再工业化」，催生重资产资本开支超级周期。</p>
+          <div class="pillar-list">
+            <div class="pillar-item">
+              <h4>① 电力扩容、电网翻新与液冷机电</h4>
+              <p>AI 数据中心耗电激增 + 电网老化 + 核电重启，“电”成为制约算力落地的第一物理瓶颈。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">GEV</span>
+                <span class="tk-chip">PWR</span>
+                <span class="tk-chip">ETN</span>
+                <span class="tk-chip">VRT</span>
+                <span class="tk-chip">FIX</span>
+                <span class="tk-chip">MOD</span>
+                <span class="tk-chip">VST</span>
+                <span class="tk-chip">CEG</span>
+              </div>
+            </div>
+            <div class="pillar-item">
+              <h4>② 国防现代化与“科技军工”</h4>
+              <p>预算向无人机、卫星侦察、软件定义指挥与高毛利航空发动机关键合金件倾斜。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">PLTR</span>
+                <span class="tk-chip">AXON</span>
+                <span class="tk-chip">HWM</span>
+                <span class="tk-chip">TDG</span>
+                <span class="tk-chip">RKLB</span>
+              </div>
+            </div>
+            <div class="pillar-item">
+              <h4>③ 半导体本土化补贴的“反向受益者”</h4>
+              <p>各国争建本土晶圆厂带来产能冗余，直接放大上游不可替代设备与 EDA 垄断者的总订单。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">ASML</span>
+                <span class="tk-chip">KLAC</span>
+                <span class="tk-chip">LRCX</span>
+                <span class="tk-chip">AMAT</span>
+                <span class="tk-chip">CDNS</span>
+                <span class="tk-chip">SNPS</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Economic Policy -->
+        <article class="lens-card macro" data-lens="macro">
+          <div class="lens-head">
+            <h3>经济政策视角</h3>
+            <span class="lens-tag">定价与融资</span>
+          </div>
+          <p class="lens-lead">高财政赤字、通胀黏性与高利率中枢下，筛选出强定价权与实物/脱媒受益资产。</p>
+          <div class="pillar-list">
+            <div class="pillar-item">
+              <h4>① 绝对定价权的“名义 GDP 抽税机器”</h4>
+              <p>收入随名义物价自动增长、且极低追加资本开支的垄断收费站与生态会员巨头。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">MA</span>
+                <span class="tk-chip">IBKR</span>
+                <span class="tk-chip">AAPL</span>
+                <span class="tk-chip">COST</span>
+                <span class="tk-chip">CTAS</span>
+                <span class="tk-chip">SPGI</span>
+                <span class="tk-chip">MCO</span>
+              </div>
+            </div>
+            <div class="pillar-item">
+              <h4>② 宽财政 + 电气化驱动的稀缺实物资产</h4>
+              <p>铜、贵金属特许权与核心能源管输兼具电气化刚需消耗与对冲赤字货币贬值属性。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">SCCO</span>
+                <span class="tk-chip">FCX</span>
+                <span class="tk-chip">WPM</span>
+                <span class="tk-chip">GFI</span>
+                <span class="tk-chip">LNG</span>
+                <span class="tk-chip">TRGP</span>
+              </div>
+            </div>
+            <div class="pillar-item">
+              <h4>③ 金融脱媒与高利率下的另类资管巨头</h4>
+              <p>银行受资本金监管约束，AI 数据中心与基建融资持续向私募信贷与另类资管迁移。</p>
+              <div class="ticker-row">
+                <span class="tk-chip">APO</span>
+                <span class="tk-chip">KKR</span>
+                <span class="tk-chip">BX</span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Section 4: Newer Structural Leaders -->
+    <section class="section" id="leaders">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title"><span class="section-num">04</span> 新一代领跑龙头 &amp; 基建标杆对照表</h2>
+          <p class="section-desc">收录未满 10 年的新兴龙头与关键电力/国防基建代表（Wind 截至 2026-12-18 实测区间涨跌幅）。</p>
+        </div>
+      </div>
+
+      <div class="warning-strip">
+        <span class="warning-icon">!</span>
+        <div>
+          <strong>高弹性伴随剧烈杀估值回撤：</strong>即便是逻辑最硬的新一代龙头，在 2026 年单年也普遍出现 <strong>-20% ~ -27%</strong> 级别回撤，例如
+          <code>APP</code>（<strong>-27.03%</strong>）、<code>ISRG</code>（<strong>-26.29%</strong>）、<code>AXON</code>（<strong>-22.38%</strong>）、<code>CEG</code>（<strong>-22.07%</strong>）。看对主线 ≠ 拿得住单一重仓个股。
+        </div>
+      </div>
+
+      <div class="panel" style="padding: 0; overflow: hidden;">
+        <div class="table-scroll" style="border: none; border-radius: 0;">
+          <table>
+            <thead>
+              <tr>
+                <th>Wind 代码</th>
+                <th>证券简称</th>
+                <th>所属核心赛道</th>
+                <th class="num">上市日期</th>
+                <th class="num">最新价 (USD)</th>
+                <th class="num sortable" data-leader-sort="ytd">2026 YTD<span class="sort-arrow">↕</span></th>
+                <th class="num sortable sorted" data-leader-sort="r3y">近 3 年涨跌<span class="sort-arrow">▼</span></th>
+                <th class="num sortable" data-leader-sort="r5y">近 5 年涨跌<span class="sort-arrow">↕</span></th>
+              </tr>
+            </thead>
+            <tbody id="leadersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Triple Resonance & Strategy Integration -->
+    <section class="section" id="resonance">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title"><span class="section-num">05</span> “三重共振”交集矩阵 &amp; 与 TQQQ / UPRO 策略结合</h2>
+          <p class="section-desc">同时享受技术爆发、产业政策护航、且能穿越高财政/通胀周期的核心方向与仓位配置思路。</p>
+        </div>
+      </div>
+
+      <div class="panel" style="padding: 0; overflow: hidden;">
+        <div class="table-scroll" style="border: none; border-radius: 0;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 190px;">共振主线</th>
+                <th>技术革命驱动</th>
+                <th>产业政策护航</th>
+                <th>经济政策适应性</th>
+                <th style="width: 280px;">核心观察名单</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. AI 物理层底座</strong></td>
+                <td>算力 / HBM 存储 / 光互联与架构 IP 升级</td>
+                <td>芯片制造本土化与供应链安全</td>
+                <td>寡头壁垒与强定价权</td>
+                <td>
+                  <div class="ticker-row">
+                    <span class="tk-chip">NVDA</span><span class="tk-chip">AVGO</span><span class="tk-chip">TSM</span><span class="tk-chip">MU</span><span class="tk-chip">ASML</span><span class="tk-chip">ANET</span><span class="tk-chip">KLAC</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>2. 电力与数据中心基建</strong></td>
+                <td>AI 耗电激增与液冷散热刚需</td>
+                <td>能源自主、核电重启与电网翻新</td>
+                <td>实物通胀与重资产周期受益</td>
+                <td>
+                  <div class="ticker-row">
+                    <span class="tk-chip">GEV</span><span class="tk-chip">PWR</span><span class="tk-chip">VRT</span><span class="tk-chip">FIX</span><span class="tk-chip">VST</span><span class="tk-chip">CEG</span><span class="tk-chip">ETN</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>3. 网络安全与科技国防</strong></td>
+                <td>AI 扩大攻击面 / 软件定义战场</td>
+                <td>国家安全与国防现代化刚性预算</td>
+                <td>逆周期需求，低宏观敏感度</td>
+                <td>
+                  <div class="ticker-row">
+                    <span class="tk-chip">CRWD</span><span class="tk-chip">PANW</span><span class="tk-chip">FTNT</span><span class="tk-chip">NET</span><span class="tk-chip">PLTR</span><span class="tk-chip">AXON</span><span class="tk-chip">HWM</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>4. 实物稀缺与私募融资</strong></td>
+                <td>电气化 / AI 基建持续消耗金属与资本</td>
+                <td>再工业化与能源出口基础设施</td>
+                <td>对冲高财政赤字与高利率中枢</td>
+                <td>
+                  <div class="ticker-row">
+                    <span class="tk-chip">SCCO</span><span class="tk-chip">WPM</span><span class="tk-chip">TRGP</span><span class="tk-chip">APO</span><span class="tk-chip">KKR</span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="strategy-grid">
+        <div class="strategy-card">
+          <h3><span style="color: var(--green);">●</span> 核心底仓：宽基杠杆择时（自动新陈代谢）</h3>
+          <p>相比 10 年前押注单只股票并扛住 50%~80% 的深度回撤，<strong>TQQQ / UPRO 趋势择时策略</strong>拥有两项结构性优势：</p>
+          <ul>
+            <li><strong>自动优胜劣汰：</strong>谁在未来十年真正脱颖而出，就会被自动纳入纳指 100 / 标普 500 并抬升权重（如 <code>NVDA</code>、<code>PLTR</code>、<code>CEG</code>、<code>GEV</code>、<code>AXON</code>）。</li>
+            <li><strong>规避永久性淘汰风险：</strong>单一个股可能因技术路线切换彻底掉队，而指数机制叠加 MA200 / BOLL 风控把尾部风险限制在系统性回撤之内。</li>
+          </ul>
+        </div>
+        <div class="strategy-card">
+          <h3><span style="color: var(--amber);">●</span> 卫星增强：小仓位聚焦“三重共振区”</h3>
+          <p>若希望在核心策略之上进一步捕捉个股 Alpha，更稳健的落地方式是控制风险预算与暴露边界：</p>
+          <ul>
+            <li><strong>仓位纪律：</strong>仅以小比例卫星仓位配置于同时满足「技术 + 产业 + 经济」三重逻辑的龙头，避免单一标的回撤拖累组合曲线。</li>
+            <li><strong>趋势验证：</strong>借鉴择时体系纪律，优先关注基本面兑现与趋势共振阶段，警惕高估值新股在单年出现 <strong>-20%~-30%</strong> 级剧烈波动。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>数据来源于万得 Wind 金融数据服务（行情与财务快照截至 2026-12-18） · 策略基准来自 DayDayUp 本地回测总账。</span>
+      <span>本页面仅作历史数据统计与研究框架整理，不构成任何投资建议。</span>
+    </footer>
+  </main>
+
+  <div class="chart-tooltip" id="chartTooltip"></div>
+
+  <script>
+    const MEGA_BENCHMARKS = [
+      { code: "NVDA.O", name: "英伟达", cagr: 49.58, note: "AI 算力绝对龙头 · 跑赢 TQQQ" },
+      { code: "TSLA.O", name: "特斯拉", cagr: 39.84, note: "新能源车 / AI · 跑赢 TQQQ" },
+      { code: "AVGO.O", name: "博通", cagr: 39.29, note: "ASIC & 基础设施软件 · 跑赢 TQQQ" },
+      { code: "LLY.N",  name: "礼来", cagr: 35.24, note: "GLP-1 创新药 · 跑赢 TQQQ" },
+      { code: "TSM.N",  name: "台积电", cagr: 30.62, note: "晶圆代工霸主 · 跑赢 TQQQ" },
+      { code: "AAPL.O", name: "苹果", cagr: 28.74, note: "消费电子生态 · 介于 20%~30%" },
+      { code: "MSFT.O", name: "微软", cagr: 23.18, note: "企业软件与云 · 介于 20%~30%" },
+      { code: "COST.O", name: "开市客", cagr: 22.80, note: "会员零售护城河 · 介于 20%~30%" },
+      { code: "GOOGL.O", name: "谷歌-A", cagr: 21.43, note: "搜索与云计算 · 介于 20%~30%" },
+      { code: "AMZN.O", name: "亚马逊", cagr: 21.31, note: "电商与 AWS · 介于 20%~30%" },
+      { code: "MA.N",   name: "万事达卡", cagr: 20.84, note: "支付网络收费站 · 介于 20%~30%" },
+      { code: "META.O", name: "Meta", cagr: 19.51, note: "七巨头中唯一低于 20%" },
+      { code: "NFLX.O", name: "奈飞", cagr: 17.25, note: "流媒体龙头 · 低于 20%" },
+      { code: "JPM.N",  name: "摩根大通", cagr: 16.51, note: "传统银行龙头 · 低于 20%" },
+      { code: "ORCL.N", name: "甲骨文", cagr: 13.51, note: "数据库与云 · 低于 20%" },
+      { code: "BRK_B.N", name: "伯克希尔-B", cagr: 13.26, note: "经典价值复利 · 低于 20%" }
+    ];
+
+    const WINNERS_DATA = [
+      // Tier: tqqq (>$50B & >30%, 20 rows)
+      { code: "NVDA.O", name: "英伟达 (NVIDIA)", cagr10: 49.58, mcapB: 3389.28, ipo: "1999-01-22", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "AMD.O", name: "超威半导体 (AMD)", cagr10: 46.99, mcapB: 841.10, ipo: "1972-09-01", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "MU.O", name: "美光科技 (Micron)", cagr10: 44.60, mcapB: 1032.91, ipo: "1984-06-01", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "SHOP.O", name: "Shopify", cagr10: 44.12, mcapB: 213.19, ipo: "2015-05-21", tier: "tqqq", sector: "软件与网安" },
+      { code: "ANET.N", name: "Arista Networks", cagr10: 43.37, mcapB: 285.78, ipo: "2014-06-06", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "FTNT.O", name: "飞塔 (Fortinet)", cagr10: 41.10, mcapB: 139.46, ipo: "2009-11-18", tier: "tqqq", sector: "软件与网安" },
+      { code: "TSLA.O", name: "特斯拉 (Tesla)", cagr10: 39.84, mcapB: 1554.74, ipo: "2010-06-29", tier: "tqqq", sector: "消费与金融" },
+      { code: "AVGO.O", name: "博通 (Broadcom)", cagr10: 39.29, mcapB: 1870.77, ipo: "2009-08-06", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "STX.O", name: "希捷科技 (Seagate)", cagr10: 36.82, mcapB: 140.85, ipo: "2002-12-11", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "KLAC.O", name: "科磊 (KLA)", cagr10: 36.45, mcapB: 199.12, ipo: "1980-10-31", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "PANW.O", name: "派拓网络 (Palo Alto)", cagr10: 36.36, mcapB: 400.20, ipo: "2012-07-20", tier: "tqqq", sector: "软件与网安" },
+      { code: "LRCX.O", name: "泛林 (Lam Research)", cagr10: 35.68, mcapB: 246.31, ipo: "1984-05-01", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "LLY.N", name: "礼来 (Eli Lilly)", cagr10: 35.24, mcapB: 1237.08, ipo: "1973-04-01", tier: "tqqq", sector: "医药与生物" },
+      { code: "MPWR.O", name: "芯源系统 (MPS)", cagr10: 34.72, mcapB: 74.99, ipo: "2004-11-19", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "PWR.N", name: "广达服务 (Quanta)", cagr10: 33.93, mcapB: 99.15, ipo: "1998-02-12", tier: "tqqq", sector: "工业与能源基建" },
+      { code: "LITE.O", name: "朗美通 (Lumentum)", cagr10: 33.06, mcapB: 62.69, ipo: "2015-07-23", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "HWM.N", name: "Howmet Aerospace", cagr10: 31.25, mcapB: 95.59, ipo: "2016-10-18", tier: "tqqq", sector: "工业与能源基建" },
+      { code: "ONC.O", name: "百济神州", cagr10: 31.01, mcapB: 53.15, ipo: "2016-02-03", tier: "tqqq", sector: "医药与生物" },
+      { code: "ASML.O", name: "阿斯麦 (ASML)", cagr10: 30.83, mcapB: 552.85, ipo: "1995-03-14", tier: "tqqq", sector: "半导体与硬件" },
+      { code: "TSM.N", name: "台积电 (TSMC)", cagr10: 30.62, mcapB: 1841.48, ipo: "1997-10-08", tier: "tqqq", sector: "半导体与硬件" },
+
+      // Tier: upro (>$50B & 20%~30%, 41 rows)
+      { code: "MRVL.O", name: "迈威尔科技 (Marvell)", cagr10: 29.10, mcapB: 153.86, ipo: "2000-06-27", tier: "upro", sector: "半导体与硬件" },
+      { code: "CDNS.O", name: "铿腾电子 (Cadence)", cagr10: 28.75, mcapB: 88.99, ipo: "1999-11-05", tier: "upro", sector: "软件与网安" },
+      { code: "AAPL.O", name: "苹果 (Apple)", cagr10: 28.74, mcapB: 4908.39, ipo: "1980-12-12", tier: "upro", sector: "半导体与硬件" },
+      { code: "AMAT.O", name: "应用材料 (Applied Materials)", cagr10: 27.17, mcapB: 258.38, ipo: "1972-10-01", tier: "upro", sector: "半导体与硬件" },
+      { code: "URI.N", name: "美国联合租赁 (United Rentals)", cagr10: 26.77, mcapB: 68.34, ipo: "1997-12-17", tier: "upro", sector: "工业与能源基建" },
+      { code: "APH.N", name: "安费诺 (Amphenol)", cagr10: 26.02, mcapB: 194.13, ipo: "1991-11-08", tier: "upro", sector: "半导体与硬件" },
+      { code: "COHR.N", name: "高意 (Coherent)", cagr10: 25.27, mcapB: 57.78, ipo: "1987-01-01", tier: "upro", sector: "半导体与硬件" },
+      { code: "MPC.N", name: "马拉松原油 (Marathon)", cagr10: 25.26, mcapB: 97.97, ipo: "2011-06-23", tier: "upro", sector: "工业与能源基建" },
+      { code: "MELI.O", name: "MercadoLibre", cagr10: 25.00, mcapB: 73.85, ipo: "2007-08-10", tier: "upro", sector: "软件与网安" },
+      { code: "KEYS.N", name: "是德科技 (Keysight)", cagr10: 24.65, mcapB: 56.69, ipo: "2014-10-20", tier: "upro", sector: "半导体与硬件" },
+      { code: "IBKR.O", name: "盈透证券 (IBKR)", cagr10: 24.61, mcapB: 138.44, ipo: "2007-05-04", tier: "upro", sector: "消费与金融" },
+      { code: "WPM.N", name: "Wheaton Precious Metals", cagr10: 24.00, mcapB: 60.60, ipo: "2004-10-07", tier: "upro", sector: "材料与资源" },
+      { code: "APO.N", name: "阿波罗全球管理 (Apollo)", cagr10: 23.56, mcapB: 67.38, ipo: "2011-03-30", tier: "upro", sector: "消费与金融" },
+      { code: "TRGP.N", name: "Targa Resources", cagr10: 23.54, mcapB: 65.58, ipo: "2010-12-07", tier: "upro", sector: "工业与能源基建" },
+      { code: "CTAS.O", name: "信达思 (Cintas)", cagr10: 23.39, mcapB: 89.17, ipo: "1983-08-18", tier: "upro", sector: "工业与能源基建" },
+      { code: "MSFT.O", name: "微软 (Microsoft)", cagr10: 23.18, mcapB: 3357.75, ipo: "1986-03-13", tier: "upro", sector: "软件与网安" },
+      { code: "WDC.O", name: "西部数据 (Western Digital)", cagr10: 23.17, mcapB: 136.67, ipo: "1983-08-09", tier: "upro", sector: "半导体与硬件" },
+      { code: "PGR.N", name: "前进保险 (Progressive)", cagr10: 23.13, mcapB: 130.98, ipo: "1971-04-01", tier: "upro", sector: "消费与金融" },
+      { code: "MCK.N", name: "麦克森 (McKesson)", cagr10: 23.00, mcapB: 122.27, ipo: "1994-08-24", tier: "upro", sector: "医药与生物" },
+      { code: "SNPS.O", name: "新思科技 (Synopsys)", cagr10: 22.97, mcapB: 91.51, ipo: "1992-02-26", tier: "upro", sector: "软件与网安" },
+      { code: "COST.O", name: "开市客 (Costco)", cagr10: 22.80, mcapB: 461.98, ipo: "1985-12-05", tier: "upro", sector: "消费与金融" },
+      { code: "MSI.N", name: "摩托罗拉系统 (Motorola)", cagr10: 22.55, mcapB: 92.32, ipo: "1946-05-20", tier: "upro", sector: "半导体与硬件" },
+      { code: "VLO.N", name: "瓦莱罗能源 (Valero)", cagr10: 22.45, mcapB: 99.66, ipo: "1980-01-02", tier: "upro", sector: "工业与能源基建" },
+      { code: "CAT.N", name: "卡特彼勒 (Caterpillar)", cagr10: 22.40, mcapB: 261.34, ipo: "1929-12-02", tier: "upro", sector: "工业与能源基建" },
+      { code: "PH.N", name: "派克汉尼汾 (Parker-Hannifin)", cagr10: 22.38, mcapB: 118.49, ipo: "1964-12-09", tier: "upro", sector: "工业与能源基建" },
+      { code: "LNG.N", name: "Cheniere Energy", cagr10: 22.26, mcapB: 62.62, ipo: "1999-11-05", tier: "upro", sector: "工业与能源基建" },
+      { code: "TDG.N", name: "TransDigm", cagr10: 22.00, mcapB: 69.25, ipo: "2006-03-15", tier: "upro", sector: "工业与能源基建" },
+      { code: "RACE.N", name: "法拉利 (Ferrari)", cagr10: 21.78, mcapB: 94.72, ipo: "2015-10-21", tier: "upro", sector: "消费与金融" },
+      { code: "GRMN.N", name: "佳明 (Garmin)", cagr10: 21.64, mcapB: 52.90, ipo: "2000-12-08", tier: "upro", sector: "消费与金融" },
+      { code: "HCA.N", name: "HCA Healthcare", cagr10: 21.63, mcapB: 102.41, ipo: "2011-03-10", tier: "upro", sector: "医药与生物" },
+      { code: "DE.N", name: "迪尔 (Deere)", cagr10: 21.56, mcapB: 167.90, ipo: "1933-06-29", tier: "upro", sector: "工业与能源基建" },
+      { code: "GOOG.O", name: "谷歌-C (Alphabet)", cagr10: 21.55, mcapB: 3425.23, ipo: "2014-03-27", tier: "upro", sector: "软件与网安" },
+      { code: "GOOGL.O", name: "谷歌-A (Alphabet)", cagr10: 21.43, mcapB: 3472.93, ipo: "2004-08-19", tier: "upro", sector: "软件与网安" },
+      { code: "GWW.N", name: "固安捷 (Grainger)", cagr10: 21.39, mcapB: 66.82, ipo: "1967-03-29", tier: "upro", sector: "工业与能源基建" },
+      { code: "AMZN.O", name: "亚马逊 (Amazon)", cagr10: 21.31, mcapB: 2858.78, ipo: "1997-05-14", tier: "upro", sector: "消费与金融" },
+      { code: "ABBV.N", name: "艾伯维 (AbbVie)", cagr10: 21.16, mcapB: 504.07, ipo: "2012-12-10", tier: "upro", sector: "医药与生物" },
+      { code: "VRTX.O", name: "福泰制药 (Vertex)", cagr10: 21.06, mcapB: 133.10, ipo: "1991-07-04", tier: "upro", sector: "医药与生物" },
+      { code: "MA.N", name: "万事达卡 (Mastercard)", cagr10: 20.84, mcapB: 570.45, ipo: "2006-05-25", tier: "upro", sector: "消费与金融" },
+      { code: "KKR.N", name: "KKR", cagr10: 20.34, mcapB: 82.29, ipo: "2010-07-15", tier: "upro", sector: "消费与金融" },
+      { code: "SCCO.N", name: "南方铜业 (Southern Copper)", cagr10: 20.28, mcapB: 119.96, ipo: "1996-01-05", tier: "upro", sector: "材料与资源" },
+      { code: "AJG.N", name: "安睿嘉尔 (AJG)", cagr10: 20.13, mcapB: 71.92, ipo: "1985-06-05", tier: "upro", sector: "消费与金融" },
+
+      // Tier: mid_dark ($10B~$50B & >30%, 14 rows)
+      { code: "FIX.N", name: "Comfort Systems USA", cagr10: 43.49, mcapB: 42.59, ipo: "1997-06-27", tier: "mid_dark", sector: "工业与能源基建" },
+      { code: "MDGL.O", name: "Madrigal Pharma", cagr10: 39.59, mcapB: 10.55, ipo: "2007-02-06", tier: "mid_dark", sector: "医药与生物" },
+      { code: "FTAI.O", name: "FTAI Aviation", cagr10: 39.41, mcapB: 19.52, ipo: "2015-05-15", tier: "mid_dark", sector: "工业与能源基建" },
+      { code: "NTRA.O", name: "Natera", cagr10: 38.61, mcapB: 45.40, ipo: "2015-07-02", tier: "mid_dark", sector: "医药与生物" },
+      { code: "LSCC.O", name: "莱迪思半导体 (Lattice)", cagr10: 38.26, mcapB: 26.32, ipo: "1989-11-08", tier: "mid_dark", sector: "半导体与硬件" },
+      { code: "NVMI.O", name: "Nova", cagr10: 37.28, mcapB: 10.38, ipo: "2000-04-11", tier: "mid_dark", sector: "半导体与硬件" },
+      { code: "CLS.N", name: "天弘科技 (Celestica)", cagr10: 34.89, mcapB: 30.75, ipo: "1998-06-30", tier: "mid_dark", sector: "半导体与硬件" },
+      { code: "THC.N", name: "泰尼特保健 (Tenet)", cagr10: 34.61, mcapB: 23.66, ipo: "1976-03-31", tier: "mid_dark", sector: "医药与生物" },
+      { code: "AXON.O", name: "Axon Enterprise", cagr10: 33.59, mcapB: 35.90, ipo: "2001-06-07", tier: "mid_dark", sector: "工业与能源基建" },
+      { code: "MEDP.O", name: "Medpace", cagr10: 33.24, mcapB: 17.52, ipo: "2016-08-11", tier: "mid_dark", sector: "医药与生物" },
+      { code: "GFI.N", name: "金田 (Gold Fields)", cagr10: 32.71, mcapB: 32.36, ipo: "1989-12-01", tier: "mid_dark", sector: "材料与资源" },
+      { code: "MOD.N", name: "摩丁制造 (Modine)", cagr10: 32.23, mcapB: 13.41, ipo: "1984-06-19", tier: "mid_dark", sector: "工业与能源基建" },
+      { code: "UI.N", name: "优倍快 (Ubiquiti)", cagr10: 30.85, mcapB: 48.69, ipo: "2011-10-14", tier: "mid_dark", sector: "半导体与硬件" },
+      { code: "FRO.N", name: "前线海运 (Frontline)", cagr10: 30.37, mcapB: 10.61, ipo: "2001-08-06", tier: "mid_dark", sector: "工业与能源基建" }
+    ];
+
+    const LEADERS_DATA = [
+      { code: "PLTR.O", name: "Palantir Technologies", track: "政企 / 国防 AI 操作系统", ipo: "2020-09-30", price: 204.26, ytd: 14.91, r3y: 1044.96, r5y: 971.67 },
+      { code: "APP.O", name: "AppLovin", track: "AI 广告变现引擎", ipo: "2021-04-15", price: 491.71, ytd: -27.03, r3y: 1103.11, r5y: 457.94 },
+      { code: "RKLB.O", name: "Rocket Lab", track: "商业航天与太空系统", ipo: "2020-11-24", price: 59.93, ytd: -14.09, r3y: 1234.74, r5y: 392.04 },
+      { code: "CRWD.O", name: "CrowdStrike", track: "云原生网络安全", ipo: "2019-06-12", price: 255.14, ytd: 117.71, r3y: 292.83, r5y: 397.59 },
+      { code: "NET.N", name: "Cloudflare", track: "边缘网络与 AI 推理分发", ipo: "2019-09-13", price: 374.83, ytd: 90.12, r3y: 342.54, r5y: 178.50 },
+      { code: "ARM.O", name: "ARM", track: "芯片指令集架构 IP", ipo: "2023-09-14", price: 195.25, ytd: 78.62, r3y: 183.51, r5y: null },
+      { code: "GEV.N", name: "GE Vernova", track: "燃气轮机与电网设备", ipo: "2024-03-27", price: 817.66, ytd: 25.41, r3y: null, r5y: null },
+      { code: "CEG.O", name: "Constellation Energy", track: "核电与清洁基荷电力", ipo: "2022-01-19", price: 273.67, ytd: -22.07, r3y: 133.28, r5y: null },
+      { code: "VST.N", name: "Vistra", track: "独立发电商 / AI 供电", ipo: "2017-05-10", price: 139.86, ytd: -12.93, r3y: 279.97, r5y: 612.66 },
+      { code: "VRT.N", name: "维谛技术 (Vertiv)", track: "数据中心供电与液冷", ipo: "2018-07-30", price: 191.81, ytd: 18.54, r3y: 302.81, r5y: 705.00 },
+      { code: "PWR.N", name: "广达服务 (Quanta Services)", track: "电网建设与能源工程", ipo: "1998-02-12", price: 658.01, ytd: 56.03, r3y: 207.09, r5y: 509.04 },
+      { code: "FIX.N", name: "Comfort Systems USA", track: "数据中心暖通机电", ipo: "1997-06-27", price: 1217.38, ytd: 30.74, r3y: 505.02, r5y: 1207.52 },
+      { code: "AXON.O", name: "Axon Enterprise", track: "科技执法装备与云软件", ipo: "2001-06-07", price: 440.81, ytd: -22.38, r3y: 72.40, r5y: 204.15 }
+    ];
+
+    // Theme toggle
+    const themeToggle = document.getElementById("themeToggle");
+    const rootEl = document.documentElement;
+    const savedTheme = localStorage.getItem("ddu-research-theme");
+    if (savedTheme === "light") {
+      rootEl.setAttribute("data-theme", "light");
+      themeToggle.textContent = "深色模式";
+    }
+    themeToggle.addEventListener("click", () => {
+      const isLight = rootEl.getAttribute("data-theme") === "light";
+      if (isLight) {
+        rootEl.removeAttribute("data-theme");
+        themeToggle.textContent = "浅色模式";
+        localStorage.setItem("ddu-research-theme", "dark");
+      } else {
+        rootEl.setAttribute("data-theme", "light");
+        themeToggle.textContent = "深色模式";
+        localStorage.setItem("ddu-research-theme", "light");
+      }
+    });
+
+    // Formatting helpers
+    function formatMcap(b) {
+      if (b >= 1000) return "$" + (b / 1000).toFixed(2) + "T";
+      return "$" + (b >= 100 ? b.toFixed(0) : b.toFixed(1)) + "B";
+    }
+
+    function formatPct(v) {
+      if (v === null || v === undefined || Number.isNaN(v)) return '<span class="muted">—</span>';
+      const cls = v >= 0 ? "pos" : "neg";
+      const sign = v > 0 ? "+" : "";
+      return `<span class="${cls}">${sign}${v.toFixed(2)}%</span>`;
+    }
+
+    // Render Mega-cap horizontal bar chart
+    (function renderMegaCapChart() {
+      const maxVal = 55;
+      const axis = document.getElementById("chartAxis");
+      const ticks = [
+        { v: 0, label: "0%", cls: "" },
+        { v: 10, label: "10%", cls: "" },
+        { v: 20, label: "20% UPRO", cls: "ref-upro" },
+        { v: 30, label: "30% TQQQ", cls: "ref-tqqq" },
+        { v: 40, label: "40%", cls: "" },
+        { v: 50, label: "50%", cls: "" }
+      ];
+      axis.innerHTML = ticks
+        .map(t => `<span class="${t.cls}" style="left:${(t.v / maxVal) * 100}%">${t.label}</span>`)
+        .join("");
+
+      const body = document.getElementById("megaCapChart");
+      const tooltip = document.getElementById("chartTooltip");
+      const uproPos = (20 / maxVal) * 100;
+      const tqqqPos = (30 / maxVal) * 100;
+
+      body.innerHTML = MEGA_BENCHMARKS.map(item => {
+        const pctWidth = Math.min(100, (item.cagr / maxVal) * 100);
+        const color = item.cagr >= 30 ? "var(--green)" : item.cagr >= 20 ? "var(--accent)" : "var(--text-muted)";
+        const valColor = item.cagr >= 30 ? "var(--green)" : item.cagr >= 20 ? "var(--accent-text)" : "var(--text-secondary)";
+        return `
+          <div class="chart-row" data-code="${item.code}" data-name="${item.name}" data-cagr="${item.cagr.toFixed(2)}" data-note="${item.note}">
+            <div class="chart-label">${item.name}<small>${item.code.split(".")[0]}</small></div>
+            <div class="chart-track">
+              <div class="chart-ref-line upro" style="left:${uproPos}%"></div>
+              <div class="chart-ref-line tqqq" style="left:${tqqqPos}%"></div>
+              <div class="chart-bar" style="width:${pctWidth}%;background:${color};"></div>
+            </div>
+            <div class="chart-val" style="color:${valColor}">${item.cagr.toFixed(2)}%</div>
+          </div>
+        `;
+      }).join("");
+
+      body.querySelectorAll(".chart-row").forEach(row => {
+        row.addEventListener("mouseenter", e => {
+          tooltip.innerHTML = `<strong>${row.dataset.name} (${row.dataset.code})</strong><br/>近 10 年年化：<strong>${row.dataset.cagr}%</strong><br/><span style="color:var(--text-secondary)">${row.dataset.note}</span>`;
+          tooltip.classList.add("visible");
+          positionTooltip(e);
+        });
+        row.addEventListener("mousemove", positionTooltip);
+        row.addEventListener("mouseleave", () => tooltip.classList.remove("visible"));
+      });
+
+      function positionTooltip(e) {
+        const x = Math.min(window.innerWidth - 260, e.clientX + 14);
+        const y = Math.min(window.innerHeight - 90, e.clientY + 14);
+        tooltip.style.left = x + "px";
+        tooltip.style.top = y + "px";
+      }
+    })();
+
+    // Winners table state & rendering
+    const state = {
+      tier: "all_large",
+      sector: "all",
+      query: "",
+      sortKey: "cagr10",
+      sortDir: "desc"
+    };
+
+    const winnersBody = document.getElementById("winnersBody");
+    const tableCount = document.getElementById("tableCount");
+
+    function tierBadge(tier) {
+      if (tier === "tqqq") return '<span class="badge badge-tqqq">跑赢 TQQQ</span>';
+      if (tier === "upro") return '<span class="badge badge-upro">跑赢 UPRO</span>';
+      return '<span class="badge badge-mid">中盘黑马</span>';
+    }
+
+    function renderWinners() {
+      const q = state.query.trim().toLowerCase();
+      let rows = WINNERS_DATA.filter(r => {
+        if (state.tier === "all_large" && r.tier === "mid_dark") return false;
+        if (state.tier === "tqqq" && r.tier !== "tqqq") return false;
+        if (state.tier === "upro" && r.tier !== "upro") return false;
+        if (state.tier === "mid_dark" && r.tier !== "mid_dark") return false;
+        if (state.sector !== "all" && r.sector !== state.sector) return false;
+        if (q && !r.code.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      rows.sort((a, b) => {
+        let av = a[state.sortKey];
+        let bv = b[state.sortKey];
+        if (state.sortKey === "ipo") {
+          return state.sortDir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av);
+        }
+        return state.sortDir === "asc" ? av - bv : bv - av;
+      });
+
+      const tqqqCount = rows.filter(r => r.cagr10 >= 30).length;
+      tableCount.innerHTML = `共显示 <strong>${rows.length}</strong> 只标的（其中 &gt;30% 共 <strong>${tqqqCount}</strong> 只）`;
+
+      if (!rows.length) {
+        winnersBody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:28px;color:var(--text-secondary);">没有符合当前筛选条件的标的</td></tr>';
+        return;
+      }
+
+      winnersBody.innerHTML = rows.map((r, idx) => {
+        const barWidth = Math.min(100, (r.cagr10 / 50) * 100);
+        const barColor = r.tier === "tqqq" ? "var(--green)" : r.tier === "mid_dark" ? "var(--amber)" : "var(--accent)";
+        const valColor = r.tier === "tqqq" ? "var(--green)" : r.tier === "mid_dark" ? "var(--amber)" : "var(--accent-text)";
+        return `
+          <tr>
+            <td class="muted" style="font-variant-numeric:tabular-nums;">${idx + 1}</td>
+            <td><span class="ticker-code">${r.code}</span></td>
+            <td class="stock-name">${r.name}</td>
+            <td>${tierBadge(r.tier)}</td>
+            <td><span class="badge badge-sector">${r.sector}</span></td>
+            <td class="num">
+              <div class="cagr-cell">
+                <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${barWidth}%;background:${barColor};"></div></div>
+                <strong style="color:${valColor};min-width:56px;">${r.cagr10.toFixed(2)}%</strong>
+              </div>
+            </td>
+            <td class="num">${formatMcap(r.mcapB)}</td>
+            <td class="num muted">${r.ipo}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.querySelectorAll("#tierFilters .pill-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#tierFilters .pill-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.tier = btn.dataset.tier;
+        renderWinners();
+      });
+    });
+
+    document.getElementById("sectorFilter").addEventListener("change", e => {
+      state.sector = e.target.value;
+      renderWinners();
+    });
+
+    document.getElementById("searchInput").addEventListener("input", e => {
+      state.query = e.target.value;
+      renderWinners();
+    });
+
+    document.querySelectorAll("#winners thead th.sortable").forEach(th => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (state.sortKey === key) {
+          state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
+        } else {
+          state.sortKey = key;
+          state.sortDir = key === "ipo" ? "asc" : "desc";
+        }
+        document.querySelectorAll("#winners thead th.sortable").forEach(el => {
+          el.classList.remove("sorted");
+          el.querySelector(".sort-arrow").textContent = "↕";
+        });
+        th.classList.add("sorted");
+        th.querySelector(".sort-arrow").textContent = state.sortDir === "desc" ? "▼" : "▲";
+        renderWinners();
+      });
+    });
+
+    renderWinners();
+
+    // 3-Lens filter
+    const lensGrid = document.getElementById("lensGrid");
+    document.querySelectorAll("#lensFilters .pill-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#lensFilters .pill-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const lens = btn.dataset.lens;
+        lensGrid.classList.toggle("single", lens !== "all");
+        lensGrid.querySelectorAll(".lens-card").forEach(card => {
+          card.classList.toggle("hidden", lens !== "all" && card.dataset.lens !== lens);
+        });
+      });
+    });
+
+    // Clicking any ticker chip jumps to table and searches
+    document.querySelectorAll(".tk-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        const symbol = chip.textContent.trim();
+        const searchEl = document.getElementById("searchInput");
+        const matchInLarge = WINNERS_DATA.some(r => r.tier !== "mid_dark" && r.code.startsWith(symbol + "."));
+        const matchInMid = WINNERS_DATA.some(r => r.tier === "mid_dark" && r.code.startsWith(symbol + "."));
+        if (matchInLarge || matchInMid) {
+          state.sector = "all";
+          document.getElementById("sectorFilter").value = "all";
+          const targetTier = matchInLarge ? "all_large" : "mid_dark";
+          state.tier = targetTier;
+          document.querySelectorAll("#tierFilters .pill-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.tier === targetTier);
+          });
+          state.query = symbol;
+          searchEl.value = symbol;
+          renderWinners();
+          document.getElementById("winners").scrollIntoView({ behavior: "smooth" });
+        } else {
+          document.getElementById("leaders").scrollIntoView({ behavior: "smooth" });
+        }
+      });
+    });
+
+    // Leaders table
+    const leaderState = { sortKey: "r3y", sortDir: "desc" };
+    const leadersBody = document.getElementById("leadersBody");
+
+    function renderLeaders() {
+      const rows = [...LEADERS_DATA].sort((a, b) => {
+        const av = a[leaderState.sortKey];
+        const bv = b[leaderState.sortKey];
+        if (av === null && bv === null) return 0;
+        if (av === null) return 1;
+        if (bv === null) return -1;
+        return leaderState.sortDir === "asc" ? av - bv : bv - av;
+      });
+      leadersBody.innerHTML = rows.map(r => `
+        <tr>
+          <td><span class="ticker-code">${r.code}</span></td>
+          <td class="stock-name">${r.name}</td>
+          <td><span class="badge badge-sector">${r.track}</span></td>
+          <td class="num muted">${r.ipo}</td>
+          <td class="num">$${r.price.toFixed(2)}</td>
+          <td class="num">${formatPct(r.ytd)}</td>
+          <td class="num">${formatPct(r.r3y)}</td>
+          <td class="num">${formatPct(r.r5y)}</td>
+        </tr>
+      `).join("");
+    }
+
+    document.querySelectorAll("#leaders thead th.sortable").forEach(th => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.leaderSort;
+        if (leaderState.sortKey === key) {
+          leaderState.sortDir = leaderState.sortDir === "desc" ? "asc" : "desc";
+        } else {
+          leaderState.sortKey = key;
+          leaderState.sortDir = "desc";
+        }
+        document.querySelectorAll("#leaders thead th.sortable").forEach(el => {
+          el.classList.remove("sorted");
+          el.querySelector(".sort-arrow").textContent = "↕";
+        });
+        th.classList.add("sorted");
+        th.querySelector(".sort-arrow").textContent = leaderState.sortDir === "desc" ? "▼" : "▲";
+        renderLeaders();
+      });
+    });
+
+    renderLeaders();
+
+    // Active nav highlight on scroll
+    const navAnchors = Array.from(document.querySelectorAll("#navLinks a"));
+    const sectionEls = navAnchors.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const id = "#" + entry.target.id;
+          navAnchors.forEach(a => a.classList.toggle("active", a.getAttribute("href") === id));
+        }
+      });
+    }, { rootMargin: "-25% 0px -65% 0px" });
+    sectionEls.forEach(el => observer.observe(el));
+  </script>
+</body>
+</html>

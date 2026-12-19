@@ -1,11 +1,13 @@
 """Shared, standard-library-only experiment index format."""
 import json
+import re
 import tempfile
 from math import isfinite
 from datetime import date
 from pathlib import Path
 
 VERSION = 2
+STARS_FILENAME = "stars.json"
 
 
 def signature(path):
@@ -14,6 +16,8 @@ def signature(path):
 
 
 def save_json(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf8", delete=False)
     try:
         with tmp:
@@ -21,6 +25,59 @@ def save_json(path, data):
         Path(tmp.name).replace(path)
     finally:
         Path(tmp.name).unlink(missing_ok=True)
+
+
+def load_stars(experiments_dir: Path) -> set[str]:
+    path = Path(experiments_dir) / STARS_FILENAME
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    if isinstance(data, dict):
+        if "starred" in data and isinstance(data["starred"], list):
+            return {str(s) for s in data["starred"] if isinstance(s, str) and s}
+        return {str(k) for k, v in data.items() if isinstance(k, str) and k and v}
+    if isinstance(data, list):
+        return {str(s) for s in data if isinstance(s, str) and s}
+    return set()
+
+
+def save_stars(experiments_dir: Path, stars: set[str] | list[str]) -> list[str]:
+    ordered = sorted({str(s) for s in stars if isinstance(s, str) and s})
+    save_json(Path(experiments_dir) / STARS_FILENAME, {"starred": ordered})
+    return ordered
+
+
+def sync_log_star(log_path: Path, exp_id: str, starred: bool) -> bool:
+    log_path = Path(log_path)
+    if not log_path.exists():
+        return False
+    text = log_path.read_text(encoding="utf-8")
+    pattern = re.compile(rf"^(\|\s*`{re.escape(exp_id)}`\s*\|\s*[^|]*\|\s*)(?:★\s*)?")
+    replacement = r"\1★ " if starred else r"\1"
+    changed = False
+    new_lines: list[str] = []
+    for line in text.splitlines(keepends=True):
+        new_line, count = pattern.subn(replacement, line, count=1)
+        if count and new_line != line:
+            changed = True
+        new_lines.append(new_line)
+    if changed:
+        log_path.write_text("".join(new_lines), encoding="utf-8")
+    return changed
+
+
+def set_star(experiments_dir: Path, exp_id: str, starred: bool, sync_log: bool = True) -> bool:
+    stars = load_stars(experiments_dir)
+    flag = bool(starred)
+    if flag:
+        stars.add(exp_id)
+    else:
+        stars.discard(exp_id)
+    save_stars(experiments_dir, stars)
+    if sync_log:
+        sync_log_star(Path(experiments_dir) / "LOG.md", exp_id, flag)
+    return flag
 
 
 def trailing_returns(curve, years):
